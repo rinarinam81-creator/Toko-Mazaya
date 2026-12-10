@@ -2,10 +2,18 @@
 const $=s=>document.querySelector(s);
 const KEY='bukuwarung.v1';
 // Nilai awal. Semua bisa diubah di menu Atur.
-const DEF={sisihan:750000,pUntung:2,pOps:5,dasar:'sisihan',saldoTabungan:0,saldoOps:0,omzetAwal:0,bebas500:true,emas:0,stok:0,kas:0,piutang:0,utang:0};
+const DEF={sisihan:750000,pUntung:2,pOps:5,dasar:'omzet',grosir:300000,saldoGrosir:0,saldoTabungan:0,saldoOps:0,omzetAwal:0,bebas500:true,emas:0,stok:0,kas:0,piutang:0,utang:0};
 let db={records:{},set:{...DEF},setAt:0,setDirty:false,url:'',token:'',pin:'',lastSync:0};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)db={...db,...s,set:{...DEF,...s.set}}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Gagal menyimpan, memori penuh')}};
+
+// Aturan baru: 2% dan 5% dihitung dari total penjualan (sejak November 2026)
+if(!db.v2){
+  db.v2=1;db.set.dasar='omzet';
+  if(db.setAt){db.setAt=Date.now();db.setDirty=true}
+  for(const r of Object.values(db.records))if(r.type==='harian'&&r.base==='sisihan'&&r.date>='2026-11-01'){r.base='omzet';r.updatedAt=Date.now();r.dirty=true}
+  save();
+}
 
 const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
 const num=v=>Number(String(v).replace(/\D/g,''))||0;
@@ -14,7 +22,7 @@ const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const tgl=s=>new Date(s+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short'});
 const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-const CAT={ops:'Biaya operasional',rumah:'Kebutuhan rumah (barang warung)',modal:'Belanja pakai tabungan modal',beli:'Belanja barang tambahan',masuk:'Pemasukan lain'};
+const CAT={ops:'Biaya operasional',rumah:'Kebutuhan rumah (barang warung)',modal:'Belanja pakai tabungan modal',beli:'Belanja barang tambahan',grosir:'Bayar setoran ke grosir',masuk:'Pemasukan lain'};
 
 let month=today().slice(0,7),page='home',mode='harian',editing=null,formDate=today();
 
@@ -27,17 +35,18 @@ function bagi(r){
   return {untung,ops,tabung:r.setaside-untung-ops};
 }
 function rekap(list){
-  const t={omzet:0,lain:0,belanja:0,opsPakai:0,modalPakai:0,rumah:0,sisih:0,untung:0,opsJatah:0,tabung:0};
+  const t={omzet:0,lain:0,belanja:0,opsPakai:0,modalPakai:0,rumah:0,grosir:0,grosirBayar:0,sisih:0,untung:0,opsJatah:0,tabung:0};
   for(const r of list){
-    if(r.type==='harian'){const b=bagi(r);t.omzet+=r.sales;t.belanja+=r.purchase;t.rumah+=r.home;t.sisih+=r.setaside;t.untung+=b.untung;t.opsJatah+=b.ops;t.tabung+=b.tabung}
+    if(r.type==='harian'){const b=bagi(r);t.omzet+=r.sales;t.belanja+=r.purchase;t.rumah+=r.home;t.grosir+=r.grosir||0;t.sisih+=r.setaside;t.untung+=b.untung;t.opsJatah+=b.ops;t.tabung+=b.tabung}
     else if(r.cat==='ops')t.opsPakai+=r.amount;
     else if(r.cat==='rumah')t.rumah+=r.amount;
     else if(r.cat==='modal')t.modalPakai+=r.amount;
     else if(r.cat==='beli')t.belanja+=r.amount;
     else if(r.cat==='masuk')t.lain+=r.amount;
+    else if(r.cat==='grosir')t.grosirBayar+=r.amount;
   }
   t.masuk=t.omzet+t.lain;
-  t.keluar=t.belanja+t.opsPakai+t.modalPakai;
+  t.keluar=t.belanja+t.opsPakai+t.modalPakai+t.grosirBayar;
   t.bersih=t.untung-t.rumah;
   return t;
 }
@@ -77,8 +86,9 @@ home(){
    <div class="card"><div class="sub">Pengeluaran</div><b class="minus">${rp(m.keluar)}</b></div>
    <div class="card"><div class="sub">Saldo tabungan modal</div><b>${rp(db.set.saldoTabungan+a.tabung-a.modalPakai)}</b></div>
    <div class="card"><div class="sub">Saldo dana operasional</div><b>${rp(db.set.saldoOps+a.opsJatah-a.opsPakai)}</b></div>
+   <div class="card" style="grid-column:span 2"><div class="sub">Saldo setoran grosir</div><b>${rp(db.set.saldoGrosir+a.grosir-a.grosirBayar)}</b></div>
   </div>
-  <div class="card"><h2>Hari ini</h2>${hari?row('Total penjualan',rp(hari.sales))+row('Belanja',rp(hari.purchase))+row('Sisa di luar sisihan',rp(hari.sales-hari.purchase-hari.setaside)):'<div class="sub">Belum dicatat.</div>'}
+  <div class="card"><h2>Hari ini</h2>${hari?row('Total penjualan',rp(hari.sales))+row('Belanja',rp(hari.purchase))+row('Setoran grosir',rp(hari.grosir||0))+row('Sisa di luar sisihan',rp(hari.sales-hari.purchase-hari.setaside-(hari.grosir||0))):'<div class="sub">Belum dicatat.</div>'}
   <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'Catat hari ini'}</button></div>`;
 },
 catat(){
@@ -91,6 +101,7 @@ catat(){
     <button type="button" class="btn alt" id="addItem">+ Tambah barang</button>
     <div class="row"><span>Total belanja</span><span id="totalBelanja"></span></div>
     ${money('setaside','Uang yang disisihkan',r?r.setaside:db.set.sisihan)}
+    ${money('grosir','Setoran grosir (Bg Adi)',r?r.grosir:db.set.grosir)}
     ${money('home','Kebutuhan rumah yang diambil dari warung',r?.home)}
     <label for="note">Catatan</label><input id="note" value="${esc(r?.note)}" placeholder="boleh kosong">
     <div id="preview" style="margin-top:12px"></div>
@@ -106,10 +117,10 @@ catat(){
 rekap(){
   const list=all().filter(r=>r.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date)), m=rekap(list), y=month.slice(0,4);
   return `<div class="card"><h2>Pemasukan &amp; pengeluaran</h2>
-  ${row('Total penjualan',rp(m.omzet))}${row('Pemasukan lain',rp(m.lain))}${row('Belanja barang',rp(m.belanja))}${row('Belanja pakai tabungan',rp(m.modalPakai))}${row('Biaya operasional',rp(m.opsPakai))}
+  ${row('Total penjualan',rp(m.omzet))}${row('Pemasukan lain',rp(m.lain))}${row('Belanja barang',rp(m.belanja))}${row('Belanja pakai tabungan',rp(m.modalPakai))}${row('Biaya operasional',rp(m.opsPakai))}${row('Bayar setoran grosir',rp(m.grosirBayar))}
   ${row('Selisih kas',rp(m.masuk-m.keluar),m.masuk-m.keluar<0?'minus':'plus')}</div>
   <div class="card"><h2>Pembagian sisihan</h2>
-  ${row('Total disisihkan',rp(m.sisih))}${row('Jatah keuntungan',rp(m.untung))}${row('Kebutuhan rumah',rp(m.rumah),'minus')}${row('Keuntungan bersih',rp(m.bersih))}${row('Jatah operasional',rp(m.opsJatah))}${row('Operasional terpakai',rp(m.opsPakai))}${row('Masuk tabungan modal',rp(m.tabung))}${row('Tabungan terpakai',rp(m.modalPakai))}</div>
+  ${row('Total disisihkan',rp(m.sisih))}${row('Jatah keuntungan',rp(m.untung))}${row('Kebutuhan rumah',rp(m.rumah),'minus')}${row('Keuntungan bersih',rp(m.bersih))}${row('Jatah operasional',rp(m.opsJatah))}${row('Operasional terpakai',rp(m.opsPakai))}${row('Masuk tabungan modal',rp(m.tabung))}${row('Tabungan terpakai',rp(m.modalPakai))}${row('Disisihkan untuk grosir',rp(m.grosir))}</div>
   <div class="card"><h2>Rekap tahun ${y}</h2><div class="scroll"><table><tr><th>Bulan</th><th>Penjualan</th><th>Bersih</th><th>Tabungan</th></tr>
   ${BULAN.map((n,i)=>{const t=rekap(all().filter(r=>r.date.startsWith(y+'-'+String(i+1).padStart(2,'0'))));return t.masuk||t.keluar||t.sisih||t.rumah?`<tr><td>${n.slice(0,3)}</td><td>${rp(t.omzet)}</td><td>${rp(t.bersih)}</td><td>${rp(t.tabung-t.modalPakai)}</td></tr>`:''}).join('')}</table></div></div>
   <div class="card"><h2>Riwayat bulan ini</h2>${list.length?list.map(r=>`<div class="item"><div class="j">${r.type==='harian'?`<b>${tgl(r.date)}</b> · Harian<div class="sub">Jual ${rp(r.sales)} · Belanja ${rp(r.purchase)}</div>`:`<b>${tgl(r.date)}</b> · ${rp(r.amount)}<div class="sub">${CAT[r.cat]}${r.note?' · '+esc(r.note):''}</div>`}</div><button data-edit="${r.id}">Ubah</button><button class="x" data-del="${r.id}">Hapus</button></div>`).join(''):'<div class="sub">Belum ada catatan.</div>'}</div>`;
@@ -133,6 +144,8 @@ atur(){
   <label for="s_pu">Keuntungan bersih (%)</label><input id="s_pu" inputmode="decimal" value="${s.pUntung}">
   <label for="s_po">Operasional (%)</label><input id="s_po" inputmode="decimal" value="${s.pOps}">
   <label for="s_dasar">Persen dihitung dari</label><select id="s_dasar"><option value="sisihan" ${s.dasar==='sisihan'?'selected':''}>Uang sisihan</option><option value="omzet" ${s.dasar==='omzet'?'selected':''}>Total penjualan</option></select>
+  ${money('s_grosir','Setoran grosir harian',s.grosir)}
+  ${money('s_sg','Saldo setoran grosir sebelum pakai aplikasi',s.saldoGrosir)}
   ${money('s_tab','Saldo tabungan modal sebelum pakai aplikasi',s.saldoTabungan)}
   ${money('s_ops','Saldo operasional sebelum pakai aplikasi',s.saldoOps)}
   ${money('s_omzet','Omzet tahun ini sebelum pakai aplikasi',s.omzetAwal)}
@@ -165,7 +178,7 @@ function preview(){
   const list=readItems(), belanja=jumlah(list);
   document.querySelectorAll('.b_sub').forEach((e,k)=>e.textContent=list[k].h?rp(Math.round(list[k].q*list[k].h)):'');
   $('#totalBelanja').textContent=rp(belanja);
-  const b=bagi(r), sisa=r.sales-belanja-r.setaside;
+  const b=bagi(r), sisa=r.sales-belanja-r.setaside-num($('#grosir').value);
   $('#preview').innerHTML=row(`Keuntungan ${r.pProfit}%`,rp(b.untung))+row(`Operasional ${r.pOps}%`,rp(b.ops))+row('Ke tabungan modal',rp(b.tabung),b.tabung<0?'minus':'plus')+row('Sisa di luar sisihan',rp(sisa),sisa<0?'minus':'');
 }
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
@@ -226,7 +239,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='prev'||b.id==='next'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+(b.id==='next'?1:-1),1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
   else if(b.id==='saveDay'){
     const id='H-'+formDate,old=db.records[id],keep=old&&!old.deleted,s=db.set;
-    const r={id,type:'harian',date:formDate,sales:num($('#sales').value),purchase:0,setaside:num($('#setaside').value),home:num($('#home').value),note:$('#note').value.trim(),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
+    const r={id,type:'harian',date:formDate,sales:num($('#sales').value),purchase:0,setaside:num($('#setaside').value),home:num($('#home').value),grosir:num($('#grosir').value),note:$('#note').value.trim(),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
     const isi=readItems().filter(i=>i.n||i.h);
     if(isi.some(i=>!i.h||!i.q))return toast('Lengkapi jumlah dan harga barang');
     r.purchase=jumlah(isi);r.items=JSON.stringify(isi);
@@ -246,7 +259,7 @@ document.addEventListener('click',e=>{
     if(b.id==='saveSet'){
       const pu=parseFloat($('#s_pu').value.replace(',','.')),po=parseFloat($('#s_po').value.replace(',','.'));
       if(!(pu>=0&&po>=0&&pu+po<=100))return toast('Persen tidak valid');
-      Object.assign(db.set,{sisihan:num($('#s_sisihan').value),pUntung:pu,pOps:po,dasar:$('#s_dasar').value,saldoTabungan:num($('#s_tab').value),saldoOps:num($('#s_ops').value),omzetAwal:num($('#s_omzet').value),bebas500:$('#s_bebas').value==='1'});
+      Object.assign(db.set,{sisihan:num($('#s_sisihan').value),pUntung:pu,pOps:po,dasar:$('#s_dasar').value,saldoTabungan:num($('#s_tab').value),saldoOps:num($('#s_ops').value),grosir:num($('#s_grosir').value),saldoGrosir:num($('#s_sg').value),omzetAwal:num($('#s_omzet').value),bebas500:$('#s_bebas').value==='1'});
     }else for(const k of ['emas','kas','stok','piutang','utang'])db.set[k]=num($('#z_'+k).value);
     db.setAt=Date.now();db.setDirty=true;save();render();toast('Tersimpan');sync();
   }
