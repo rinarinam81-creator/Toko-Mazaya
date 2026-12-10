@@ -53,6 +53,15 @@ function pajakTahun(y){
   return rows;
 }
 
+/* ===== DAFTAR BELANJA ===== */
+const qty=v=>Math.max(0,parseFloat(String(v).replace(',','.'))||0);
+const parseItems=r=>{try{const a=JSON.parse(r.items);if(a.length)return a}catch(e){}return r&&r.purchase?[{n:'',q:1,h:r.purchase}]:[{n:'',q:1,h:0}]};
+const itemRow=i=>`<div class="brg"><input class="b_n" placeholder="Nama barang" aria-label="Nama barang" value="${esc(i.n)}">
+<div class="b_bawah"><input class="b_q" inputmode="decimal" aria-label="Jumlah" value="${String(i.q).replace('.',',')}"><span>×</span><input class="b_h rp" inputmode="numeric" placeholder="Harga satuan" aria-label="Harga satuan" value="${ribu(i.h)}"><button type="button" class="b_x" aria-label="Hapus barang">✕</button></div>
+<div class="b_sub"></div></div>`;
+const readItems=()=>[...document.querySelectorAll('.brg')].map(e=>({n:e.querySelector('.b_n').value.trim(),q:qty(e.querySelector('.b_q').value),h:num(e.querySelector('.b_h').value)}));
+const jumlah=a=>a.reduce((s,i)=>s+Math.round(i.q*i.h),0);
+
 /* ===== TAMPILAN ===== */
 const row=(a,b,c='')=>`<div class="row"><span>${a}</span><span class="${c}">${b}</span></div>`;
 const money=(id,label,val)=>`<label for="${id}">${label}</label><input id="${id}" class="rp" inputmode="numeric" placeholder="0" value="${ribu(val)}">`;
@@ -78,7 +87,9 @@ catat(){
     const ex=db.records['H-'+formDate], r=ex&&!ex.deleted?ex:null;
     return `<div class="card">${seg}<label for="date">Tanggal</label><input id="date" type="date" value="${formDate}">
     ${money('sales','Total penjualan hari ini (omzet)',r?.sales)}
-    ${money('purchase','Belanja barang hari ini',r?.purchase)}
+    <label>Belanja barang hari ini (jumlah × harga)</label><div id="daftar">${parseItems(r).map(itemRow).join('')}</div>
+    <button type="button" class="btn alt" id="addItem">+ Tambah barang</button>
+    <div class="row"><span>Total belanja</span><span id="totalBelanja"></span></div>
     ${money('setaside','Uang yang disisihkan',r?r.setaside:db.set.sisihan)}
     ${money('home','Kebutuhan rumah yang diambil dari warung',r?.home)}
     <label for="note">Catatan</label><input id="note" value="${esc(r?.note)}" placeholder="boleh kosong">
@@ -151,7 +162,10 @@ function render(){
 function preview(){
   const old=db.records['H-'+formDate], s=db.set, keep=old&&!old.deleted;
   const r={sales:num($('#sales').value),setaside:num($('#setaside').value),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
-  const b=bagi(r), sisa=r.sales-num($('#purchase').value)-r.setaside;
+  const list=readItems(), belanja=jumlah(list);
+  document.querySelectorAll('.b_sub').forEach((e,k)=>e.textContent=list[k].h?rp(Math.round(list[k].q*list[k].h)):'');
+  $('#totalBelanja').textContent=rp(belanja);
+  const b=bagi(r), sisa=r.sales-belanja-r.setaside;
   $('#preview').innerHTML=row(`Keuntungan ${r.pProfit}%`,rp(b.untung))+row(`Operasional ${r.pOps}%`,rp(b.ops))+row('Ke tabungan modal',rp(b.tabung),b.tabung<0?'minus':'plus')+row('Sisa di luar sisihan',rp(sisa),sisa<0?'minus':'');
 }
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
@@ -183,7 +197,7 @@ async function sync(manual){
     }
     db.lastSync=Date.now();save();if(manual)toast('Tersinkron ke Google Sheet');
     // jangan hapus isian yang sedang diketik
-    busy=false;if(manual||page==='home'||page==='rekap')render();
+    busy=false;if(page==='home'||page==='rekap'||(manual&&page==='atur'))render();
   }catch(e){if(manual)toast('Gagal: '+(e.message==='token'?'kata sandi salah':'cek URL / sinyal'))}
   busy=false;badge();
   if(again){again=false;sync()}
@@ -212,11 +226,16 @@ document.addEventListener('click',e=>{
   else if(b.id==='prev'||b.id==='next'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+(b.id==='next'?1:-1),1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
   else if(b.id==='saveDay'){
     const id='H-'+formDate,old=db.records[id],keep=old&&!old.deleted,s=db.set;
-    const r={id,type:'harian',date:formDate,sales:num($('#sales').value),purchase:num($('#purchase').value),setaside:num($('#setaside').value),home:num($('#home').value),note:$('#note').value.trim(),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
+    const r={id,type:'harian',date:formDate,sales:num($('#sales').value),purchase:0,setaside:num($('#setaside').value),home:num($('#home').value),note:$('#note').value.trim(),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
+    const isi=readItems().filter(i=>i.n||i.h);
+    if(isi.some(i=>!i.h||!i.q))return toast('Lengkapi jumlah dan harga barang');
+    r.purchase=jumlah(isi);r.items=JSON.stringify(isi);
     if(!r.sales&&!r.purchase)return toast('Isi penjualan atau belanja dulu');
     if(bagi(r).tabung<0)return toast('Sisihan kurang dari jatah persen');
     month=formDate.slice(0,7);page='home';put(r);render();toast('Tersimpan');
   }
+  else if(b.id==='addItem'){$('#daftar').insertAdjacentHTML('beforeend',itemRow({n:'',q:1,h:0}));$('#daftar').lastElementChild.querySelector('.b_n').focus();preview()}
+  else if(b.classList.contains('b_x')){b.closest('.brg').remove();if(!$('.brg'))$('#daftar').innerHTML=itemRow({n:'',q:1,h:0});preview()}
   else if(b.id==='saveOther'){
     const amount=num($('#amount').value),date=$('#date').value;
     if(!amount||!date)return toast('Isi tanggal dan jumlah');
