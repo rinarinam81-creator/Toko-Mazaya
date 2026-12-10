@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buku Besar">
+<meta name="theme-color" content="#0f4c81">
+<title>Buku Besar Warung</title>
+<style>
+  :root {
+    --bg: #eef4fb;
+    --card: #ffffff;
+    --primary: #0f4c81;
+    --primary-dark: #093256;
+    --accent: #1e78c8;
+    --accent-soft: #e0effc;
+    --text: #0f2438;
+    --muted: #5a7188;
+    --border: #d5e4f2;
+    --success: #0e7a56;
+    --success-bg: #e3f6ef;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: 88px;
+  }
+  /* PIN Lock Screen */
+  #lockScreen {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(160deg, var(--primary-dark) 0%, var(--primary) 55%, var(--accent) 100%);
+    color: #fff;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .lock-logo {
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    margin-bottom: 14px;
+    border: 1px solid rgba(255,255,255,0.3);
+  }
+  .pin-dots {
+    display: flex;
+    gap: 14px;
+    margin: 18px 0 24px;
+  }
+  .pin-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: transparent;
+    transition: 0.15s;
+  }
+  .pin-dot.filled { background: #fff; }
+  .numpad {
+    display: grid;
+    grid-template-columns: repeat(3, 72px);
+    gap: 14px;
+    max-width: 260px;
+  }
+  .num-btn {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.28);
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-size: 24px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .num-btn:active { background: rgba(255,255,255,0.32); transform: scale(0.96); }
+  .num-btn.ghost { background: transparent; border-color: transparent; font-size: 15px; }
+  #lockError { min-height: 20px; color: #fde68a; font-size: 13px; margin-bottom: 6px; }
+
+  /* Header */
+  header {
+    background: linear-gradient(135deg, var(--primary-dark), var(--accent));
+    color: #fff;
+    padding: 18px 18px 24px;
+    border-bottom-left-radius: 22px;
+    border-bottom-right-radius: 22px;
+    box-shadow: 0 6px 20px rgba(15,76,129,0.18);
+  }
+  .header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .app-title { font-size: 19px; font-weight: 700; margin: 0; }
+  .app-sub { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+  .status-pill {
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.28);
+  }
+
+  /* Layout */
+  .container { padding: 14px; max-width: 680px; margin: 0 auto; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 10px rgba(15,76,129,0.05);
+  }
+  .card-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--primary);
+    margin: 0 0 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-box {
+    background: var(--accent-soft);
+    border: 1px solid #c6dff7;
+    border-radius: 13px;
+    padding: 12px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .stat-val { font-size: 16px; font-weight: 800; color: var(--primary-dark); margin-top: 4px; }
+  .stat-val.green { color: var(--success); }
+  .stat-val.red { color: var(--danger); }
+
+  /* Form */
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--text); margin: 10px 0 5px; }
+  input, select {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 11px;
+    border: 1px solid #bfd5ea;
+    font-size: 15px;
+    background: #f9fcff;
+    color: var(--text);
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Allocation Preview */
+  .alloc-box {
+    background: #f2f8ff;
+    border: 1px dashed #8cbbe8;
+    border-radius: 14px;
+    padding: 12px;
+    margin-top: 14px;
+  }
+  .alloc-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 5px 0;
+    border-bottom: 1px solid #dcebf9;
+  }
+  .alloc-row:last-child { border-bottom: none; font-weight: 700; color: var(--primary-dark); }
+
+  /* Buttons */
+  .btn {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 13px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 12px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:active { background: var(--primary-dark); }
+  .btn-secondary { background: var(--accent-soft); color: var(--primary-dark); border: 1px solid #b9d7f3; }
+  .btn-danger { background: var(--danger-bg); color: var(--danger); }
+  .btn-sm { padding: 7px 11px; font-size: 12px; width: auto; margin-top: 0; border-radius: 9px; }
+
+  /* History List */
+  .entry-item {
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 12px;
+    margin-bottom: 10px;
+    background: #fcfdff;
+  }
+  .entry-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+  .entry-meta { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  .entry-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+  /* Bottom Nav */
+  nav.bottom-nav {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: #fff;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 6px 4px 12px;
+    z-index: 100;
+    box-shadow: 0 -4px 16px rgba(15,76,129,0.08);
+  }
+  .nav-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px;
+  }
+  .nav-btn.active { color: var(--primary); }
+  .nav-icon { font-size: 18px; }
+
+  .toast {
+    position: fixed;
+    top: 16px; left: 50%; transform: translateX(-50%);
+    background: var(--primary-dark);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 10000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<!-- PIN Lock Screen -->
+<div id="lockScreen">
+  <div class="lock-logo">📘</div>
+  <h2 style="margin:0;font-size:20px;">Buku Besar Warung</h2>
+  <p style="margin:6px 0 0;font-size:13px;opacity:0.85;">Masukkan PIN Pribadi (Bawaan: 1234)</p>
+  <div class="pin-dots">
+    <div class="pin-dot" id="d0"></div>
+    <div class="pin-dot" id="d1"></div>
+    <div class="pin-dot" id="d2"></div>
+    <div class="pin-dot" id="d3"></div>
+  </div>
+  <div id="lockError"></div>
+  <div class="numpad">
+    <button class="num-btn" onclick="pressPin('1')">1</button>
+    <button class="num-btn" onclick="pressPin('2')">2</button>
+    <button class="num-btn" onclick="pressPin('3')">3</button>
+    <button class="num-btn" onclick="pressPin('4')">4</button>
+    <button class="num-btn" onclick="pressPin('5')">5</button>
+    <button class="num-btn" onclick="pressPin('6')">6</button>
+    <button class="num-btn" onclick="pressPin('7')">7</button>
+    <button class="num-btn" onclick="pressPin('8')">8</button>
+    <button class="num-btn" onclick="pressPin('9')">9</button>
+    <button class="num-btn ghost" onclick="clearPin()">Hapus</button>
+    <button class="num-btn" onclick="pressPin('0')">0</button>
+    <button class="num-btn ghost" onclick="backPin()">⌫</button>
+  </div>
+</div>
+
+<header>
+  <div class="header-top">
+    <div>
+      <h1 class="app-title">Buku Besar Warung</h1>
+      <div class="app-sub" id="activeMonthLabel">Rekap & Alokasi Harian</div>
+    </div>
+    <div class="status-pill" id="netStatus">● Offline Siap</div>
+  </div>
+</header>
+
+<div class="container">
+  <!-- TAB 1: CATAT HARIAN -->
+  <section id="page-catat" class="page active">
+    <div class="card">
+      <div class="card-title">
+        <span id="formTitle">Catat Harian</span>
+        <button class="btn btn-secondary btn-sm" id="cancelEditBtn" style="display:none" onclick="resetForm()">Batal Edit</button>
+      </div>
+      <input type="hidden" id="editId">
+
+      <label for="inpDate">Tanggal</label>
+      <input type="date" id="inpDate" onchange="updatePreview()">
+
+      <label for="inpOmzet">Total Pemasukan / Omzet (Rp)</label>
+      <input type="number" id="inpOmzet" placeholder="Contoh: 2500000" oninput="updatePreview()">
+      <div class="hint">Total uang masuk keseluruhan hari ini.</div>
+
+      <label for="inpBelanja">Pembelanjaan Harian / Modal Barang (Rp)</label>
+      <input type="number" id="inpBelanja" placeholder="Contoh: 1650000" oninput="updatePreview()">
+      <div class="hint">Laba Kotor = Omzet − Pembelanjaan Harian.</div>
+
+      <label for="inpRumah">Pengambilan Kebutuhan Rumah di Warung (Rp)</label>
+      <input type="number" id="inpRumah" placeholder="Contoh: 0" oninput="updatePreview()">
+      <div class="hint">Akan mengurangi jatah keuntungan bersih pemilik hari ini.</div>
+
+      <div class="alloc-box">
+        <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:6px;">
+          Simulasi Alokasi Otomatis (Pos Rp 750.000 + Kelebihan Laba)
+        </div>
+        <div class="alloc-row"><span>Laba Kotor</span><span id="prevLabaKotor">Rp 0</span></div>
+        <div class="alloc-row"><span>Pos Alokasi Utama (Maks. Rp 750 rb)</span><span id="prevPos750">Rp 0</span></div>
+        <div class="alloc-row"><span>• Laba Bersih Pemilik (2% dari pos)</span><span id="prevLaba2">Rp 0</span></div>
+        <div class="alloc-row"><span>• Potongan Kebutuhan Rumah</span><span id="prevRumah" style="color:var(--danger)">-Rp 0</span></div>
+        <div class="alloc-row"><span>• Laba Bersih Diterima</span><span id="prevBersihNet" style="color:var(--success)">Rp 0</span></div>
+        <div class="alloc-row"><span>• Biaya Operasional (5% dari pos)</span><span id="prevOps5">Rp 0</span></div>
+        <div class="alloc-row"><span>Tabungan Modal & Cadangan Harga</span><span id="prevTabungan">Rp 0</span></div>
+      </div>
+
+      <button class="btn btn-primary" onclick="saveEntry()">Simpan Catatan Harian</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Riwayat Terbaru</div>
+      <div id="recentList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: REKAP BULANAN -->
+  <section id="page-rekap" class="page">
+    <div class="card">
+      <label for="filterMonth" style="margin-top:0">Pilih Bulan Rekap</label>
+      <input type="month" id="filterMonth" onchange="renderAll()">
+    </div>
+
+    <div class="card">
+      <div class="card-title">Ringkasan Pemasukan & Pengeluaran</div>
+      <div class="grid-2">
+        <div class="stat-box">
+          <div class="stat-label">Total Pemasukan (Omzet)</div>
+          <div class="stat-val" id="sumOmzet">Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Total Belanja Harian</div>
+          <div class="stat-val red" id="sumBelanja">Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Total Laba Kotor</div>
+          <div class="stat-val" id="sumLabaKotor">Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Pengambilan Rumah</div>
+          <div class="stat-val red" id="sumRumah">Rp 0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Rekap Pos Alokasi Bulanan</div>
+      <div class="grid-2">
+        <div class="stat-box">
+          <div class="stat-label">Laba Bersih (Setelah Rumah)</div>
+          <div class="stat-val green" id="sumLabaBersih">Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Biaya Operasional (5%)</div>
+          <div class="stat-val" id="sumOps">Rp 0</div>
+        </div>
+        <div class="stat-box" style="grid-column: span 2;">
+          <div class="stat-label">Sisa Tabungan Modal & Cadangan Kenaikan Harga</div>
+          <div class="stat-val green" id="sumTabungan">Rp 0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Estimasi Pajak UMKM & Zakat</div>
+      <div class="alloc-row">
+        <span>PPh Final UMKM (0,5% × Omzet Bulan Ini)</span>
+        <span id="estPajak" style="font-weight:700;color:var(--primary-dark)">Rp 0</span>
+      </div>
+      <div class="alloc-row">
+        <span>Estimasi Zakat Perdagangan (2,5% Laba Bersih)</span>
+        <span id="estZakatLaba" style="font-weight:700;color:var(--success)">Rp 0</span>
+      </div>
+      <div class="alloc-row">
+        <span>2,5% dari Tabungan Modal (Acuan Nishab)</span>
+        <span id="estZakatModal">Rp 0</span>
+      </div>
+      <div class="hint" id="nishabInfo">
+        Nishab zakat perdagangan setara 85 gram emas. Atur harga emas di menu <b>Atur</b> untuk mengecek apakah tabungan modal sudah melampaui nishab.
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: RIWAYAT LENGKAP -->
+  <section id="page-riwayat" class="page">
+    <div class="card">
+      <div class="card-title">
+        <span>Semua Catatan Bulan Ini</span>
+        <button class="btn btn-secondary btn-sm" onclick="exportCSV()">Unduh CSV</button>
+      </div>
+      <div id="allHistoryList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: PENGATURAN & GOOGLE SHEETS -->
+  <section id="page-atur" class="page">
+    <div class="card">
+      <div class="card-title">Keamanan & Aturan Alokasi</div>
+      <label for="cfgPin">Ubah PIN 4-Digit</label>
+      <input type="password" id="cfgPin" maxlength="4" inputmode="numeric" placeholder="4 angka">
+
+      <label for="cfgPosBase">Nominal Pos Dasar Harian (Rp)</label>
+      <input type="number" id="cfgPosBase" value="750000">
+
+      <label for="cfgPctLaba">Persentase Laba Bersih (%)</label>
+      <input type="number" id="cfgPctLaba" step="0.5" value="2">
+
+      <label for="cfgPctOps">Persentase Operasional (%)</label>
+      <input type="number" id="cfgPctOps" step="0.5" value="5">
+
+      <label for="cfgGoldPrice">Harga Emas per Gram (Rp - untuk Nishab Zakat)</label>
+      <input type="number" id="cfgGoldPrice" value="1500000">
+
+      <button class="btn btn-primary" onclick="saveConfig()">Simpan Pengaturan</button>
+      <button class="btn btn-secondary" onclick="lockApp()">Kunci Aplikasi Sekarang</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Sinkronisasi Google Sheets</div>
+      <label for="cfgSheetUrl">URL Web App Google Apps Script</label>
+      <input type="url" id="cfgSheetUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <div class="hint">Data tetap tersimpan offline di iPhone. Jika URL diisi, setiap simpan data akan ikut dikirim ke Google Sheet saat ada internet.</div>
+      <button class="btn btn-secondary" onclick="syncAllToSheet()">Kirim Semua Data Bulan Ini ke Google Sheet</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Cadangan Data Lokal</div>
+      <button class="btn btn-secondary" onclick="exportCSV()">Ekspor Data ke CSV (Bisa Dibuka di Excel / Sheets)</button>
+      <button class="btn btn-danger" onclick="resetAllData()">Hapus Semua Data Lokal</button>
+    </div>
+  </section>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-catat" onclick="switchTab('catat')">
+    <span class="nav-icon">✍️</span><span>Catat</span>
+  </button>
+  <button class="nav-btn" id="nav-rekap" onclick="switchTab('rekap')">
+    <span class="nav-icon">📊</span><span>Rekap</span>
+  </button>
+  <button class="nav-btn" id="nav-riwayat" onclick="switchTab('riwayat')">
+    <span class="nav-icon">📄</span><span>Riwayat</span>
+  </button>
+  <button class="nav-btn" id="nav-atur" onclick="switchTab('atur')">
+    <span class="nav-icon">⚙️</span><span>Atur</span>
+  </button>
+</nav>
+
+<script>
+const STORAGE_ENTRIES = 'warung_bb_entries_v1';
+const STORAGE_CONFIG = 'warung_bb_config_v1';
+
+const defaultConfig = {
+  pin: '1234',
+  posBase: 750000,
+  pctLaba: 2,
+  pctOps: 5,
+  goldPrice: 1500000,
+  sheetUrl: ''
+};
+
+let config = loadConfig();
+let entries = loadEntries();
+let pinBuffer = '';
+
+function loadConfig() {
+  try {
+    return Object.assign({}, defaultConfig, JSON.parse(localStorage.getItem(STORAGE_CONFIG) || '{}'));
+  } catch (e) { return Object.assign({}, defaultConfig); }
+}
+function loadEntries() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_ENTRIES) || '[]');
+  } catch (e) { return []; }
+}
+function persistAll() {
+  localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+  localStorage.setItem(STORAGE_ENTRIES, JSON.stringify(entries));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function rp(n) {
+  return 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+}
+
+/* PIN Logic */
+function pressPin(digit) {
+  if (pinBuffer.length >= 4) return;
+  pinBuffer += digit;
+  updatePinDots();
+  if (pinBuffer.length === 4) {
+    if (pinBuffer === config.pin) {
+      document.getElementById('lockScreen').style.display = 'none';
+      pinBuffer = '';
+      updatePinDots();
+    } else {
+      document.getElementById('lockError').textContent = 'PIN salah, coba lagi.';
+      pinBuffer = '';
+      setTimeout(() => {
+        updatePinDots();
+        document.getElementById('lockError').textContent = '';
+      }, 400);
+    }
+  }
+}
+function clearPin() { pinBuffer = ''; updatePinDots(); }
+function backPin() { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); }
+function updatePinDots() {
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('d' + i).classList.toggle('filled', i < pinBuffer.length);
+  }
+}
+function lockApp() {
+  pinBuffer = '';
+  updatePinDots();
+  document.getElementById('lockScreen').style.display = 'flex';
+}
+
+/* Calculation */
+function calcEntry(omzet, belanja, rumah) {
+  const o = Number(omzet) || 0;
+  const b = Number(belanja) || 0;
+  const r = Number(rumah) || 0;
+  const labaKotor = o - b;
+  const pos750 = Math.max(0, Math.min(labaKotor, Number(config.posBase) || 750000));
+  const excessLaba = Math.max(0, labaKotor - pos750);
+  const laba2 = pos750 * ((Number(config.pctLaba) || 2) / 100);
+  const labaBersihNet = laba2 - r;
+  const ops5 = pos750 * ((Number(config.pctOps) || 5) / 100);
+  const tabungan = Math.max(0, pos750 - laba2 - ops5) + excessLaba;
+  return { o, b, r, labaKotor, pos750, laba2, labaBersihNet, ops5, tabungan };
+}
+
+function updatePreview() {
+  const c = calcEntry(
+    document.getElementById('inpOmzet').value,
+    document.getElementById('inpBelanja').value,
+    document.getElementById('inpRumah').value
+  );
+  document.getElementById('prevLabaKotor').textContent = rp(c.labaKotor);
+  document.getElementById('prevPos750').textContent = rp(c.pos750);
+  document.getElementById('prevLaba2').textContent = rp(c.laba2);
+  document.getElementById('prevRumah').textContent = '-' + rp(c.r);
+  document.getElementById('prevBersihNet').textContent = rp(c.labaBersihNet);
+  document.getElementById('prevOps5').textContent = rp(c.ops5);
+  document.getElementById('prevTabungan').textContent = rp(c.tabungan);
+}
+
+function saveEntry() {
+  const dateVal = document.getElementById('inpDate').value;
+  if (!dateVal) { showToast('Pilih tanggal terlebih dahulu'); return; }
+  const c = calcEntry(
+    document.getElementById('inpOmzet').value,
+    document.getElementById('inpBelanja').value,
+    document.getElementById('inpRumah').value
+  );
+  const editId = document.getElementById('editId').value;
+  const record = {
+    id: editId || ('id_' + Date.now()),
+    date: dateVal,
+    omzet: c.o,
+    belanja: c.b,
+    rumah: c.r,
+    labaKotor: c.labaKotor,
+    labaBersih: c.labaBersihNet,
+    ops: c.ops5,
+    tabungan: c.tabungan
+  };
+
+  if (editId) {
+    entries = entries.map(item => item.id === editId ? record : item);
+    showToast('Catatan berhasil diperbarui');
+  } else {
+    entries.unshift(record);
+    showToast('Catatan harian tersimpan');
+  }
+  entries.sort((a, b) => b.date.localeCompare(a.date));
+  persistAll();
+  sendToSheet(record);
+  resetForm();
+  renderAll();
+}
+
+function editEntry(id) {
+  const item = entries.find(e => e.id === id);
+  if (!item) return;
+  switchTab('catat');
+  document.getElementById('editId').value = item.id;
+  document.getElementById('inpDate').value = item.date;
+  document.getElementById('inpOmzet').value = item.omzet;
+  document.getElementById('inpBelanja').value = item.belanja;
+  document.getElementById('inpRumah').value = item.rumah;
+  document.getElementById('formTitle').textContent = 'Edit Catatan Harian';
+  document.getElementById('cancelEditBtn').style.display = 'inline-block';
+  updatePreview();
+}
+
+function deleteEntry(id) {
+  entries = entries.filter(e => e.id !== id);
+  persistAll();
+  renderAll();
+  showToast('Catatan dihapus');
+}
+
+function resetForm() {
+  document.getElementById('editId').value = '';
+  document.getElementById('inpOmzet').value = '';
+  document.getElementById('inpBelanja').value = '';
+  document.getElementById('inpRumah').value = '';
+  document.getElementById('formTitle').textContent = 'Catat Harian';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+  updatePreview();
+}
+
+function renderAll() {
+  const monthKey = document.getElementById('filterMonth').value || new Date().toISOString().slice(0, 7);
+  document.getElementById('activeMonthLabel').textContent = 'Periode: ' + monthKey;
+  const monthly = entries.filter(e => e.date.startsWith(monthKey));
+
+  const tot = monthly.reduce((acc, e) => {
+    acc.omzet += e.omzet;
+    acc.belanja += e.belanja;
+    acc.labaKotor += e.labaKotor;
+    acc.rumah += e.rumah;
+    acc.labaBersih += e.labaBersih;
+    acc.ops += e.ops;
+    acc.tabungan += e.tabungan;
+    return acc;
+  }, { omzet:0, belanja:0, labaKotor:0, rumah:0, labaBersih:0, ops:0, tabungan:0 });
+
+  document.getElementById('sumOmzet').textContent = rp(tot.omzet);
+  document.getElementById('sumBelanja').textContent = rp(tot.belanja);
+  document.getElementById('sumLabaKotor').textContent = rp(tot.labaKotor);
+  document.getElementById('sumRumah').textContent = rp(tot.rumah);
+  document.getElementById('sumLabaBersih').textContent = rp(tot.labaBersih);
+  document.getElementById('sumOps').textContent = rp(tot.ops);
+  document.getElementById('sumTabungan').textContent = rp(tot.tabungan);
+
+  const pajakUMKM = tot.omzet * 0.005;
+  const zakatLaba = Math.max(0, tot.labaBersih) * 0.025;
+  const zakatModal = tot.tabungan * 0.025;
+  const nishab = 85 * (Number(config.goldPrice) || 1500000);
+
+  document.getElementById('estPajak').textContent = rp(pajakUMKM);
+  document.getElementById('estZakatLaba').textContent = rp(zakatLaba);
+  document.getElementById('estZakatModal').textContent = rp(zakatModal);
+  document.getElementById('nishabInfo').innerHTML =
+    `Estimasi Nishab (85g emas @ ${rp(config.goldPrice)}/g) = <b>${rp(nishab)}</b>. ` +
+    (tot.tabungan >= nishab
+      ? `<span style="color:var(--success);font-weight:700">Tabungan modal bulan ini telah mencapai nishab.</span>`
+      : `Tabungan modal bulan ini belum mencapai nishab.`);
+
+  renderList('recentList', monthly.slice(0, 5));
+  renderList('allHistoryList', monthly);
+}
+
+function renderList(elId, list) {
+  const el = document.getElementById(elId);
+  if (!list.length) {
+    el.innerHTML = '<div class="hint">Belum ada catatan pada periode ini.</div>';
+    return;
+  }
+  el.innerHTML = list.map(e => `
+    <div class="entry-item">
+      <div class="entry-top">
+        <span>${e.date}</span>
+        <span>Omzet: ${rp(e.omzet)}</span>
+      </div>
+      <div class="entry-meta">
+        Belanja: ${rp(e.belanja)} • Laba Kotor: <b>${rp(e.labaKotor)}</b> • Rumah: ${rp(e.rumah)}<br>
+        Laba Bersih: <b style="color:var(--success)">${rp(e.labaBersih)}</b> • Ops: ${rp(e.ops)} • Tabungan: <b>${rp(e.tabungan)}</b>
+      </div>
+      <div class="entry-actions">
+        <button class="btn btn-secondary btn-sm" onclick="editEntry('${e.id}')">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteEntry('${e.id}')">Hapus</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function switchTab(tab) {
+  ['catat', 'rekap', 'riwayat', 'atur'].forEach(t => {
+    document.getElementById('page-' + t).classList.toggle('active', t === tab);
+    document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+  });
+}
+
+function saveConfig() {
+  const newPin = document.getElementById('cfgPin').value.trim();
+  if (newPin) {
+    if (!/^\d{4}$/.test(newPin)) { showToast('PIN harus 4 angka'); return; }
+    config.pin = newPin;
+    document.getElementById('cfgPin').value = '';
+  }
+  config.posBase = Number(document.getElementById('cfgPosBase').value) || 750000;
+  config.pctLaba = Number(document.getElementById('cfgPctLaba').value) || 2;
+  config.pctOps = Number(document.getElementById('cfgPctOps').value) || 5;
+  config.goldPrice = Number(document.getElementById('cfgGoldPrice').value) || 1500000;
+  config.sheetUrl = document.getElementById('cfgSheetUrl').value.trim();
+  persistAll();
+  updatePreview();
+  renderAll();
+  showToast('Pengaturan disimpan');
+}
+
+async function sendToSheet(record) {
+  if (!config.sheetUrl || !navigator.onLine) return;
+  try {
+    await fetch(config.sheetUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record)
+    });
+  } catch (err) { /* abaikan jika gagal jaringan */ }
+}
+
+async function syncAllToSheet() {
+  if (!config.sheetUrl) { showToast('Isi URL Google Apps Script dulu'); return; }
+  if (!navigator.onLine) { showToast('Tidak ada koneksi internet'); return; }
+  const monthKey = document.getElementById('filterMonth').value || new Date().toISOString().slice(0, 7);
+  const monthly = entries.filter(e => e.date.startsWith(monthKey));
+  for (const r of monthly) await sendToSheet(r);
+  showToast(`Terkirim ${monthly.length} data ke Google Sheet`);
+}
+
+function exportCSV() {
+  const headers = ['Tanggal','Omzet','Belanja Harian','Kebutuhan Rumah','Laba Kotor','Laba Bersih','Operasional','Tabungan Modal'];
+  const rows = entries.map(e => [e.date, e.omzet, e.belanja, e.rumah, e.labaKotor, e.labaBersih, e.ops, e.tabungan].join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'buku_besar_warung.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('File CSV diunduh');
+}
+
+function resetAllData() {
+  if (!confirm('Yakin hapus semua catatan lokal?')) return;
+  entries = [];
+  persistAll();
+  renderAll();
+  showToast('Semua data lokal dihapus');
+}
+
+function updateNetStatus() {
+  const el = document.getElementById('netStatus');
+  el.textContent = navigator.onLine ? '● Online (Siap Sinkron)' : '● Offline Siap';
+}
+
+/* Init */
+document.getElementById('inpDate').value = new Date().toISOString().slice(0, 10);
+document.getElementById('filterMonth').value = new Date().toISOString().slice(0, 7);
+document.getElementById('cfgPosBase').value = config.posBase;
+document.getElementById('cfgPctLaba').value = config.pctLaba;
+document.getElementById('cfgPctOps').value = config.pctOps;
+document.getElementById('cfgGoldPrice').value = config.goldPrice;
+document.getElementById('cfgSheetUrl').value = config.sheetUrl;
+window.addEventListener('online', updateNetStatus);
+window.addEventListener('offline', updateNetStatus);
+updateNetStatus();
+updatePreview();
+renderAll();
+</script>
+</body>
+</html>
