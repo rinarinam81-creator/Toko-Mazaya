@@ -1,5 +1,27 @@
 'use strict';
 const $=s=>document.querySelector(s);
+document.head.insertAdjacentHTML('beforeend',`<style>
+/* ===== TAMPILAN KACA ===== */
+:root{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#4a3aa7}
+body{background:radial-gradient(circle at 10% 15%,#bfdbfe 0,transparent 45%),radial-gradient(circle at 95% 45%,#c7d2fe 0,transparent 40%),radial-gradient(circle at 20% 85%,#bae6fd 0,transparent 45%),#eef4ff;background-attachment:fixed;min-height:100vh}
+.card{background:rgba(255,255,255,.66);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 28px rgba(30,64,175,.1)}
+nav{left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));padding:9px 4px;border:1px solid rgba(255,255,255,.9);border-radius:24px;background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 8px 28px rgba(30,64,175,.16);max-width:540px;margin:0 auto}
+.hero .big{font-size:34px;margin:2px 0 6px}
+.chip{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:3px 8px;margin-top:5px}
+.chip.up{background:#d1fae5;color:#065f46}.chip.down{background:#fee2e2;color:#991b1b}
+.chart svg{width:100%;display:block;overflow:visible}
+.chart text{font-size:9px;fill:var(--abu)}.chart text.on{fill:var(--teks);font-weight:700}.chart .g{stroke:#cbd5e1;stroke-width:.6}
+.chart .hit{fill:transparent;cursor:pointer}.chart .hit2{cursor:pointer}
+.tip{font-size:12px;font-weight:600;color:var(--biru);margin:-4px 0 10px;min-height:1.4em}
+.leg{display:flex;gap:14px;font-size:12px;margin-bottom:8px}.leg i,.dl i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.donut{display:flex;gap:14px;align-items:center}.donut svg{width:130px;flex:none}.donut>div{flex:1;min-width:0}
+.donut .tot{font-size:13px;font-weight:700;fill:var(--teks)}
+.dl{display:flex;align-items:center;font-size:12px;padding:4px 0}.dl span{flex:1}
+.meter{height:14px;background:#dbeafe;border-radius:10px;overflow:hidden;margin-bottom:6px}.meter i{display:block;height:100%;background:var(--s1);border-radius:10px}
+details summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none;min-height:32px}
+details summary::-webkit-details-marker{display:none}details summary h2{margin:0}details summary b{white-space:nowrap}details summary b::after{content:" ▾";color:var(--biru)}details[open] summary b::after{content:" ▴"}details[open] summary{margin-bottom:12px}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mini b{display:block;font-size:13px;margin-top:2px}
+</style>`);
 const KEY='bukuwarung.v1';
 // Nilai awal. Semua bisa diubah di menu Atur.
 const DEF={sisihan:750000,pUntung:2,pOps:5,dasar:'omzet',grosir:300000,saldoGrosir:0,sewa:25000000,sewaBulan:5,opsMulai:'2026-06-01',gaji:3000000,wifi:200000,listrik:700000,pBonus:2,thrKaryawan:1000000,thrPelanggan:500000,saldoTabungan:0,saldoOps:0,omzetAwal:0,bebas500:true,emas:0,stok:0,kas:0,piutang:0,utang:0};
@@ -121,6 +143,37 @@ function bulanTerakhir(){
   if(!all().some(r=>r.date.startsWith(month))){const d=all().map(r=>r.date).filter(x=>x<=today()).sort().pop();if(d)month=d.slice(0,7)}
 }
 
+/* ===== KEMARIN, BULAN LALU, KARTU LIPAT ===== */
+const terbuka=new Set();let asal='rekap';
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.d;if(k)e.target.open?terbuka.add(k):terbuka.delete(k)},true);
+const lipat=(k,judul,total,isi)=>`<details class="card chart" data-d="${k}" ${terbuka.has(k)?'open':''}><summary><h2>${judul}</h2><b>${total}</b></summary>${isi}</details>`;
+const aksi=(r,hapus)=>`<button data-edit="${r.id}">Ubah</button>${hapus?`<button class="x" data-del="${r.id}">Hapus</button>`:''}`;
+function kartuKemarin(){
+  const d=new Date(today()+'T12:00');d.setDate(d.getDate()-1);
+  const k=d.toISOString().slice(0,10), list=all().filter(r=>r.date===k), h=list.find(r=>r.type==='harian'), lain=list.filter(r=>r.type==='lain'&&r.cat!=='masuk');
+  let isi=h?row('Penjualan',`<span class="plus">${rp(h.sales)}</span>`):'<div class="sub">Penjualan kemarin belum dicatat.</div>';
+  const keluar=[];
+  if(h){
+    let items=[];try{items=JSON.parse(h.items)}catch(e){}
+    if(!items.length&&h.purchase)items=[{n:'Belanja barang',q:1,h:h.purchase}];
+    for(const i of items)keluar.push([i.n||'Belanja barang',Math.round(i.q*i.h),i.q!==1?`${String(i.q).replace('.',',')} × ${rp(i.h)}`:'']);
+    if(h.grosir)keluar.push(['Setoran grosir',h.grosir,'']);
+    if(h.home)keluar.push(['Kebutuhan rumah',h.home,'']);
+  }
+  isi+=`<h2 style="margin:14px 0 4px">Pengeluaran kemarin</h2>`;
+  isi+=keluar.map(([n,v,ket])=>`<div class="item"><div class="j">${esc(n)}${ket?`<div class="sub">${ket}</div>`:''}</div><b style="font-size:14px">${rp(v)}</b></div>`).join('');
+  isi+=lain.map(r=>`<div class="item"><div class="j">${esc(r.note)||CAT[r.cat]}<div class="sub">${rp(r.amount)}</div></div>${aksi(r,true)}</div>`).join('');
+  if(!keluar.length&&!lain.length)isi+='<div class="sub">Belum ada pengeluaran.</div>';
+  isi+=h?`<button class="btn alt" data-edit="${h.id}">Ubah catatan kemarin</button>`:`<button class="btn alt" data-add="${k}">+ Catat kemarin</button>`;
+  return `<div class="card"><h2>Kemarin <span class="sub">${tgl(k)}</span></h2>${isi}</div>`;
+}
+function kartuBulanLalu(){
+  const [y,m]=today().split('-').map(Number), key=m>1?y+'-'+String(m-1).padStart(2,'0'):(y-1)+'-12';
+  const t=rekap(all().filter(r=>r.date.startsWith(key)));
+  const sel=(l,v)=>`<div><div class="sub">${l}</div><b>${jt(v)}</b></div>`;
+  return `<div class="card"><h2>Rekap ${BULAN[Number(key.slice(5))-1]} <span class="sub">bulan lalu</span></h2><div class="mini">${sel('Penjualan',t.omzet)}${sel('Pengeluaran',t.keluar)}${sel('Untung bersih',t.bersih)}</div></div>`;
+}
+
 /* ===== TAMPILAN ===== */
 const row=(a,b,c='')=>`<div class="row"><span>${a}</span><span class="${c}">${b}</span></div>`;
 const money=(id,label,val)=>`<label for="${id}">${label}</label><input id="${id}" class="rp" inputmode="numeric" placeholder="0" value="${ribu(val)}">`;
@@ -140,6 +193,8 @@ home(){
   const persen=db.set.sewa?Math.min(100,Math.round(w.ada/db.set.sewa*100)):0;
   return `<div class="card hero"><div class="sub">Penjualan ${BULAN[mm-1]} ${y}</div><div class="big">${rp(m.omzet)}</div>${naik(m.omzet,lalu.omzet)} <span class="sub">dibanding bulan sebelumnya</span>
    <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'+ Catat hari ini'}</button></div>
+  ${kartuKemarin()}
+  ${kartuBulanLalu()}
   <div class="grid">
    ${tile('Keuntungan bersih',rp(m.bersih),naik(m.bersih,lalu.bersih))}
    ${tile('Pengeluaran',rp(m.keluar))}
@@ -154,8 +209,8 @@ home(){
    <div class="row"><span>Terkumpul (${persen}%)</span><span>${rp(w.ada)}</span></div><div class="row"><span>Sisihkan per bulan, ${w.sisa} bulan lagi</span><span>${rp(w.per)}</span></div>
    <div class="sub">Target ${rp(db.set.sewa)}, jatuh tempo ${BULAN[db.set.sewaBulan-1]}.</div></div>
   ${kartu('Operasional: jatah dan terpakai',y,legenda([['var(--s1)','Jatah'],['var(--s2)','Terpakai']])+batang(th.map(t=>({x:t.n,v:[t.opsJatah,t.opsPakai],tip:`${BULAN[t.i-1]}: jatah ${rp(t.opsJatah)}, terpakai ${rp(t.opsPakai)}`,on:t.i===mm})),['var(--s1)','var(--s2)']))}
-  ${kartu('Biaya operasional',y,donat(Object.entries(kat)))}
-  <div class="card"><h2>Rencana biaya per bulan</h2>${p.baris.map(b=>row(b[0],rp(b[1]))).join('')}${row('<b>Total kebutuhan</b>',rp(p.total))}${row('Jatah operasional',rp(m.opsJatah))}${row(selisih<0?'Kurang':'Lebih',rp(Math.abs(selisih)),selisih<0?'minus':'plus')}</div>
+  ${lipat('ops','Biaya operasional '+y,rp(Object.values(kat).reduce((a,b)=>a+b,0)),'<div class="tip" aria-live="polite">Ketuk donat untuk melihat angka</div>'+donat(Object.entries(kat)))}
+  ${lipat('rencana','Rencana biaya per bulan',rp(p.total),p.baris.map(b=>row(b[0],rp(b[1]))).join('')+row('Jatah operasional',rp(m.opsJatah))+row(selisih<0?'Kurang':'Lebih',rp(Math.abs(selisih)),selisih<0?'minus':'plus'))}
   <div class="card"><h2>Hari ini</h2>${hari?row('Total penjualan',rp(hari.sales))+row('Belanja',rp(hari.purchase))+row('Setoran grosir',rp(hari.grosir||0))+row('Sisa di luar sisihan',rp(hari.sales-hari.purchase-hari.setaside-(hari.grosir||0))):'<div class="sub">Belum dicatat.</div>'}</div>`;
 },
 catat(){
@@ -308,7 +363,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.go){page=b.dataset.go;editing=null;mode='harian';formDate=today();render();scrollTo(0,0)}
   else if(b.dataset.mode){mode=b.dataset.mode;editing=null;render()}
-  else if(b.dataset.edit){const r=db.records[b.dataset.edit];page='catat';mode=r.type;if(r.type==='harian')formDate=r.date;else editing=r.id;render();scrollTo(0,0)}
+  else if(b.dataset.add){page='catat';mode='harian';formDate=b.dataset.add;render();scrollTo(0,0)}
+  else if(b.dataset.edit){asal=page;const r=db.records[b.dataset.edit];page='catat';mode=r.type;if(r.type==='harian')formDate=r.date;else editing=r.id;render();scrollTo(0,0)}
   else if(b.dataset.del){if(confirm('Hapus catatan ini?')){put({...db.records[b.dataset.del],deleted:true});render()}}
   else if(b.id==='prev'||b.id==='next'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+(b.id==='next'?1:-1),1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
   else if(b.id==='saveDay'){
@@ -327,7 +383,7 @@ document.addEventListener('click',e=>{
     const amount=num($('#amount').value),date=$('#date').value;
     if(!amount||!date)return toast('Isi tanggal dan jumlah');
     const r={id:editing||'T-'+Date.now()+Math.random().toString(36).slice(2,6),type:'lain',date,cat:$('#cat').value,amount,note:$('#note').value.trim()};
-    month=date.slice(0,7);editing=null;page='rekap';put(r);render();toast('Tersimpan');
+    month=date.slice(0,7);page=editing&&asal==='home'?'home':'rekap';editing=null;put(r);render();toast('Tersimpan');
   }
   else if(b.id==='saveSet'||b.id==='saveZakat'||b.id==='saveBiaya'){
     if(b.id==='saveBiaya'){
