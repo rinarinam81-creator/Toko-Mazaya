@@ -90,28 +90,73 @@ function sewaPerBulan(){
   return {sisa,ada,per:Math.ceil(Math.max(0,s.sewa-ada)/sisa)};
 }
 
+/* ===== GRAFIK ===== */
+const kartu=(judul,ket,isi)=>`<div class="card chart"><h2>${judul} <span class="sub">${ket}</span></h2><div class="tip" aria-live="polite">Ketuk grafik untuk melihat angka</div>${isi}</div>`;
+const legenda=a=>`<div class="leg">${a.map(([c,n])=>`<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+const jt=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1).replace('.',',')+' jt':Math.round(n/1e3)+' rb';
+const rangka=(max,isi)=>`<svg viewBox="0 0 320 150">${[1,.5,0].map(f=>`<line x1="38" x2="318" y1="${128-f*116}" y2="${128-f*116}" class="g"/><text x="34" y="${131-f*116}" text-anchor="end">${f?jt(max*f):0}</text>`).join('')}${isi}</svg>`;
+function batang(d,warna){
+  const max=Math.max(...d.flatMap(x=>x.v))*1.05;if(!(max>0))return '<div class="sub">Belum ada data.</div>';
+  const lw=280/d.length,n=warna.length,bw=(lw-6-(n-1)*2)/n;
+  return rangka(max,d.map((x,i)=>{const x0=38+i*lw+3;return x.v.map((v,k)=>{const h=v/max*116,x1=x0+k*(bw+2),r=Math.min(4,h,bw/2);
+    return h>0?`<path fill="${warna[k]}" opacity="${n===1&&!x.on?.45:1}" d="M${x1} 128v${-(h-r)}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}v${h-r}z"/>`:''}).join('')+
+    `<text x="${38+i*lw+lw/2}" y="143" text-anchor="middle" ${x.on?'class="on"':''}>${x.x}</text><rect class="hit" data-tip="${x.tip}" x="${38+i*lw}" y="0" width="${lw}" height="150"/>`}).join(''));
+}
+function garis(d){
+  if(!d.length)return '<div class="sub">Belum ada data.</div>';
+  const max=Math.max(...d.map(x=>x.v))*1.05||1,X=i=>d.length>1?42+i*270/(d.length-1):177,Y=v=>128-v/max*116,pts=d.map((x,i)=>X(i)+','+Y(x.v)).join(' ');
+  return rangka(max,`<polygon points="${X(0)},128 ${pts} ${X(d.length-1)},128" fill="var(--s1)" opacity=".12"/><polyline points="${pts}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`+
+    d.map((x,i)=>`${d.length<2||i===d.length-1?`<circle cx="${X(i)}" cy="${Y(x.v)}" r="4" fill="var(--s1)" stroke="#fff" stroke-width="2"/>`:''}${i%5===0?`<text x="${X(i)}" y="143" text-anchor="middle">${x.x}</text>`:''}<rect class="hit" data-tip="${x.tip}" x="${X(i)-135/d.length}" y="0" width="${270/d.length}" height="150"/>`).join(''));
+}
+function donat(data){
+  const total=data.reduce((a,x)=>a+x[1],0);if(!total)return '<div class="sub">Belum ada biaya tercatat.</div>';
+  const C=2*Math.PI*48;let at=0;
+  const seg=data.map(([n,v],i)=>{if(!v)return '';const len=v/total*C,o=`<circle class="hit2" data-tip="${n}: ${rp(v)} (${Math.round(v/total*100)}%)" cx="60" cy="60" r="48" fill="none" stroke="var(--s${i+1})" stroke-width="18" stroke-dasharray="${Math.max(len-2,.5)} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 60 60)"/>`;at+=len;return o}).join('');
+  return `<div class="donut"><svg viewBox="0 0 120 120">${seg}<text x="60" y="57" text-anchor="middle">Total</text><text x="60" y="72" text-anchor="middle" class="tot">${jt(total)}</text></svg>
+  <div>${data.map(([n,v],i)=>v?`<div class="dl"><i style="background:var(--s${i+1})"></i><span>${n}</span><b>${jt(v)}</b></div>`:'').join('')}</div></div>`;
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tip]');if(t)t.closest('.card').querySelector('.tip').textContent=t.dataset.tip});
+// buka di bulan terakhir yang ada datanya
+function bulanTerakhir(){
+  if(!all().some(r=>r.date.startsWith(month))){const d=all().map(r=>r.date).filter(x=>x<=today()).sort().pop();if(d)month=d.slice(0,7)}
+}
+
 /* ===== TAMPILAN ===== */
 const row=(a,b,c='')=>`<div class="row"><span>${a}</span><span class="${c}">${b}</span></div>`;
 const money=(id,label,val)=>`<label for="${id}">${label}</label><input id="${id}" class="rp" inputmode="numeric" placeholder="0" value="${ribu(val)}">`;
 
 const views={
 home(){
-  const m=rekap(all().filter(r=>r.date.startsWith(month))), a=rekap(all());
-  const hari=all().find(r=>r.type==='harian'&&r.date===today());
-  return `<div class="card"><div class="sub">Keuntungan bersih bulan ini</div><div class="big ${m.bersih<0?'minus':''}">${rp(m.bersih)}</div>
-  <div class="sub">Jatah untung ${rp(m.untung)} dikurangi kebutuhan rumah ${rp(m.rumah)}</div></div>
+  const bln=k=>all().filter(r=>r.date.startsWith(k)), y=month.slice(0,4), mm=Number(month.slice(5));
+  const m=rekap(bln(month)), lalu=rekap(bln(mm>1?y+'-'+String(mm-1).padStart(2,'0'):(y-1)+'-12'));
+  const th=BULAN.map((n,i)=>({n:n.slice(0,3),i:i+1,...rekap(bln(y+'-'+String(i+1).padStart(2,'0')))}));
+  const hari=all().find(r=>r.type==='harian'&&r.date===today()), w=sewaPerBulan(), p=rencana(m), selisih=m.opsJatah-p.total;
+  const naik=(a,b)=>b?`<span class="chip ${a>=b?'up':'down'}">${a>=b?'▲':'▼'} ${Math.abs((a-b)/b*100).toFixed(1).replace('.',',')}%</span>`:'';
+  const tile=(label,val,extra='')=>`<div class="card"><div class="sub">${label}</div><b>${val}</b>${extra}</div>`;
+  const harian=bln(month).filter(r=>r.type==='harian').sort((a,b)=>a.date.localeCompare(b.date));
+  const kat={'Gaji & bonus':0,'Listrik':0,'WiFi':0,'Sewa':0,'Lainnya':0};
+  for(const r of all())if(r.type==='lain'&&r.cat==='ops'&&r.date.startsWith(y))
+    kat[/gaji|bonus|thr/i.test(r.note)?'Gaji & bonus':/token|listrik/i.test(r.note)?'Listrik':/wifi/i.test(r.note)?'WiFi':/sewa/i.test(r.note)?'Sewa':'Lainnya']+=r.amount;
+  const persen=db.set.sewa?Math.min(100,Math.round(w.ada/db.set.sewa*100)):0;
+  return `<div class="card hero"><div class="sub">Penjualan ${BULAN[mm-1]} ${y}</div><div class="big">${rp(m.omzet)}</div>${naik(m.omzet,lalu.omzet)} <span class="sub">dibanding bulan sebelumnya</span>
+   <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'+ Catat hari ini'}</button></div>
   <div class="grid">
-   <div class="card"><div class="sub">Pemasukan</div><b class="plus">${rp(m.masuk)}</b></div>
-   <div class="card"><div class="sub">Pengeluaran</div><b class="minus">${rp(m.keluar)}</b></div>
-   <div class="card"><div class="sub">Saldo tabungan modal</div><b>${rp(db.set.saldoTabungan+a.tabung-a.modalPakai)}</b></div>
-   <div class="card"><div class="sub">Saldo dana operasional</div><b>${rp(saldoOps())}</b></div>
-   <div class="card" style="grid-column:span 2"><div class="sub">Saldo setoran grosir</div><b>${rp(db.set.saldoGrosir+a.grosir-a.grosirBayar)}</b></div>
+   ${tile('Keuntungan bersih',rp(m.bersih),naik(m.bersih,lalu.bersih))}
+   ${tile('Pengeluaran',rp(m.keluar))}
+   ${tile('Tabungan modal',rp(db.set.saldoTabungan+rekap(all()).tabung-rekap(all()).modalPakai))}
+   ${tile('Dana operasional',rp(saldoOps()))}
+   ${tile('Setoran grosir',rp(db.set.saldoGrosir+rekap(all()).grosir-rekap(all()).grosirBayar))}
+   ${tile('Rata-rata per hari',rp(harian.length?m.omzet/harian.length:0))}
   </div>
-  <div class="card"><h2>Rencana biaya per bulan</h2>${(()=>{const p=rencana(m),w=sewaPerBulan(),selisih=m.opsJatah-p.total;
-   return p.baris.map(b=>row(b[0],rp(b[1]))).join('')+row('<b>Total kebutuhan</b>',rp(p.total))+row('Jatah operasional bulan ini',rp(m.opsJatah))+row(selisih<0?'Kurang':'Lebih',rp(Math.abs(selisih)),selisih<0?'minus':'plus')+
-   `<div class="sub" style="margin-top:10px">Sewa ${rp(db.set.sewa)} jatuh tempo ${BULAN[db.set.sewaBulan-1]}. Terkumpul ${rp(w.ada)} (sisa operasional s.d. bulan lalu), perlu <b>${rp(w.per)}</b> per bulan selama ${w.sisa} bulan.</div>`})()}</div>
-  <div class="card"><h2>Hari ini</h2>${hari?row('Total penjualan',rp(hari.sales))+row('Belanja',rp(hari.purchase))+row('Setoran grosir',rp(hari.grosir||0))+row('Sisa di luar sisihan',rp(hari.sales-hari.purchase-hari.setaside-(hari.grosir||0))):'<div class="sub">Belum dicatat.</div>'}
-  <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'Catat hari ini'}</button></div>`;
+  ${kartu('Penjualan per bulan',y,batang(th.map(t=>({x:t.n,v:[t.omzet],tip:`${BULAN[t.i-1]}: ${rp(t.omzet)}`,on:t.i===mm})),['var(--s1)']))}
+  ${kartu('Penjualan harian',BULAN[mm-1],garis(harian.map(r=>({x:Number(r.date.slice(8)),v:r.sales,tip:`${tgl(r.date)}: ${rp(r.sales)}`}))))}
+  <div class="card"><h2>Target sewa toko</h2><div class="meter" role="img" aria-label="Terkumpul ${persen} persen"><i style="width:${persen}%"></i></div>
+   <div class="row"><span>Terkumpul (${persen}%)</span><span>${rp(w.ada)}</span></div><div class="row"><span>Sisihkan per bulan, ${w.sisa} bulan lagi</span><span>${rp(w.per)}</span></div>
+   <div class="sub">Target ${rp(db.set.sewa)}, jatuh tempo ${BULAN[db.set.sewaBulan-1]}.</div></div>
+  ${kartu('Operasional: jatah dan terpakai',y,legenda([['var(--s1)','Jatah'],['var(--s2)','Terpakai']])+batang(th.map(t=>({x:t.n,v:[t.opsJatah,t.opsPakai],tip:`${BULAN[t.i-1]}: jatah ${rp(t.opsJatah)}, terpakai ${rp(t.opsPakai)}`,on:t.i===mm})),['var(--s1)','var(--s2)']))}
+  ${kartu('Biaya operasional',y,donat(Object.entries(kat)))}
+  <div class="card"><h2>Rencana biaya per bulan</h2>${p.baris.map(b=>row(b[0],rp(b[1]))).join('')}${row('<b>Total kebutuhan</b>',rp(p.total))}${row('Jatah operasional',rp(m.opsJatah))}${row(selisih<0?'Kurang':'Lebih',rp(Math.abs(selisih)),selisih<0?'minus':'plus')}</div>
+  <div class="card"><h2>Hari ini</h2>${hari?row('Total penjualan',rp(hari.sales))+row('Belanja',rp(hari.purchase))+row('Setoran grosir',rp(hari.grosir||0))+row('Sisa di luar sisihan',rp(hari.sales-hari.purchase-hari.setaside-(hari.grosir||0))):'<div class="sub">Belum dicatat.</div>'}</div>`;
 },
 catat(){
   const seg=`<div class="seg"><button data-mode="harian" class="${mode==='harian'?'on':''}">Catatan harian</button><button data-mode="lain" class="${mode==='lain'?'on':''}">Transaksi lain</button></div>`;
@@ -256,7 +301,7 @@ document.addEventListener('change',e=>{
     const d=JSON.parse(t);if(!d.records)throw 0;
     for(const r of Object.values(d.records))if(!db.records[r.id]||r.updatedAt>db.records[r.id].updatedAt)db.records[r.id]={...r,dirty:true};
     if(d.set){db.set={...DEF,...d.set};db.setAt=Date.now();db.setDirty=true}
-    save();render();toast('Cadangan dipulihkan');sync();
+    save();bulanTerakhir();render();toast('Cadangan dipulihkan');sync();
   }).catch(()=>toast('File tidak dikenali'));
 });
 document.addEventListener('click',e=>{
@@ -299,6 +344,8 @@ document.addEventListener('click',e=>{
   else if(b.id==='saveSync'){
     const u=$('#url').value.trim();
     if(u&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast('URL harus dari Apps Script, akhiran /exec');
+    // Sheet baru: kirim ulang semua catatan, bukan hanya yang belum terkirim
+    if(u!==db.url){for(const r of Object.values(db.records))r.dirty=true;if(db.setAt)db.setDirty=true}
     db.url=u;db.token=$('#token').value;save();sync(true);
   }
   else if(b.id==='status')sync(true);
@@ -330,4 +377,4 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('online',()=>sync());addEventListener('offline',badge);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();
-render();lock();
+bulanTerakhir();render();lock();
