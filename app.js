@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s);
 const KEY='bukuwarung.v1';
 // Nilai awal. Semua bisa diubah di menu Atur.
-const DEF={sisihan:750000,pUntung:2,pOps:5,dasar:'omzet',grosir:300000,saldoGrosir:0,saldoTabungan:0,saldoOps:0,omzetAwal:0,bebas500:true,emas:0,stok:0,kas:0,piutang:0,utang:0};
+const DEF={sisihan:750000,pUntung:2,pOps:5,dasar:'omzet',grosir:300000,saldoGrosir:0,sewa:25000000,sewaBulan:5,opsMulai:'2026-06-01',gaji:3000000,wifi:200000,listrik:700000,pBonus:2,thrKaryawan:1000000,thrPelanggan:500000,saldoTabungan:0,saldoOps:0,omzetAwal:0,bebas500:true,emas:0,stok:0,kas:0,piutang:0,utang:0};
 let db={records:{},set:{...DEF},setAt:0,setDirty:false,url:'',token:'',pin:'',lastSync:0};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)db={...db,...s,set:{...DEF,...s.set}}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Gagal menyimpan, memori penuh')}};
@@ -71,6 +71,25 @@ const itemRow=i=>`<div class="brg"><input class="b_n" placeholder="Nama barang" 
 const readItems=()=>[...document.querySelectorAll('.brg')].map(e=>({n:e.querySelector('.b_n').value.trim(),q:qty(e.querySelector('.b_q').value),h:num(e.querySelector('.b_h').value)}));
 const jumlah=a=>a.reduce((s,i)=>s+Math.round(i.q*i.h),0);
 
+/* ===== RENCANA BIAYA TETAP ===== */
+function rencana(m){
+  const s=db.set, bonus=Math.round(Math.max(0,m.opsJatah-m.opsPakai)*s.pBonus/100);
+  const baris=[['Gaji karyawan',s.gaji],['Listrik',s.listrik],['WiFi & teknisi',s.wifi],['Sewa toko (1/12)',Math.round(s.sewa/12)],['THR karyawan (1/12)',Math.round(s.thrKaryawan/12)],['THR pelanggan (1/12)',Math.round(s.thrPelanggan/12)],[`Bonus ${s.pBonus}% dari sisa`,bonus]];
+  return {baris,total:baris.reduce((a,b)=>a+b[1],0)};
+}
+// Saldo operasional dihitung sejak tanggal opsMulai (tabungan sebelumnya sudah habis)
+function saldoOps(sebelum){
+  const t=rekap(all().filter(r=>r.date>=db.set.opsMulai&&(!sebelum||r.date<sebelum)));
+  return db.set.saldoOps+t.opsJatah-t.opsPakai;
+}
+function sewaPerBulan(){
+  // bulan tersisa dihitung dari bulan ini sampai sebulan sebelum jatuh tempo
+  const s=db.set, sisa=((s.sewaBulan-Number(today().slice(5,7))+12)%12)||1;
+  // terkumpul = sisa operasional sampai akhir bulan lalu
+  const ada=Math.max(0,saldoOps(today().slice(0,7)+'-01'));
+  return {sisa,ada,per:Math.ceil(Math.max(0,s.sewa-ada)/sisa)};
+}
+
 /* ===== TAMPILAN ===== */
 const row=(a,b,c='')=>`<div class="row"><span>${a}</span><span class="${c}">${b}</span></div>`;
 const money=(id,label,val)=>`<label for="${id}">${label}</label><input id="${id}" class="rp" inputmode="numeric" placeholder="0" value="${ribu(val)}">`;
@@ -85,9 +104,12 @@ home(){
    <div class="card"><div class="sub">Pemasukan</div><b class="plus">${rp(m.masuk)}</b></div>
    <div class="card"><div class="sub">Pengeluaran</div><b class="minus">${rp(m.keluar)}</b></div>
    <div class="card"><div class="sub">Saldo tabungan modal</div><b>${rp(db.set.saldoTabungan+a.tabung-a.modalPakai)}</b></div>
-   <div class="card"><div class="sub">Saldo dana operasional</div><b>${rp(db.set.saldoOps+a.opsJatah-a.opsPakai)}</b></div>
+   <div class="card"><div class="sub">Saldo dana operasional</div><b>${rp(saldoOps())}</b></div>
    <div class="card" style="grid-column:span 2"><div class="sub">Saldo setoran grosir</div><b>${rp(db.set.saldoGrosir+a.grosir-a.grosirBayar)}</b></div>
   </div>
+  <div class="card"><h2>Rencana biaya per bulan</h2>${(()=>{const p=rencana(m),w=sewaPerBulan(),selisih=m.opsJatah-p.total;
+   return p.baris.map(b=>row(b[0],rp(b[1]))).join('')+row('<b>Total kebutuhan</b>',rp(p.total))+row('Jatah operasional bulan ini',rp(m.opsJatah))+row(selisih<0?'Kurang':'Lebih',rp(Math.abs(selisih)),selisih<0?'minus':'plus')+
+   `<div class="sub" style="margin-top:10px">Sewa ${rp(db.set.sewa)} jatuh tempo ${BULAN[db.set.sewaBulan-1]}. Terkumpul ${rp(w.ada)} (sisa operasional s.d. bulan lalu), perlu <b>${rp(w.per)}</b> per bulan selama ${w.sisa} bulan.</div>`})()}</div>
   <div class="card"><h2>Hari ini</h2>${hari?row('Total penjualan',rp(hari.sales))+row('Belanja',rp(hari.purchase))+row('Setoran grosir',rp(hari.grosir||0))+row('Sisa di luar sisihan',rp(hari.sales-hari.purchase-hari.setaside-(hari.grosir||0))):'<div class="sub">Belum dicatat.</div>'}
   <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'Catat hari ini'}</button></div>`;
 },
@@ -147,11 +169,18 @@ atur(){
   ${money('s_grosir','Setoran grosir harian',s.grosir)}
   ${money('s_sg','Saldo setoran grosir sebelum pakai aplikasi',s.saldoGrosir)}
   ${money('s_tab','Saldo tabungan modal sebelum pakai aplikasi',s.saldoTabungan)}
-  ${money('s_ops','Saldo operasional sebelum pakai aplikasi',s.saldoOps)}
+  <label for="s_opsMulai">Saldo operasional dihitung mulai tanggal</label><input id="s_opsMulai" type="date" value="${s.opsMulai}">
+  ${money('s_ops','Saldo operasional sebelum tanggal itu',s.saldoOps)}
   ${money('s_omzet','Omzet tahun ini sebelum pakai aplikasi',s.omzetAwal)}
   <label for="s_bebas">Bebas pajak Rp500 juta (usaha perorangan)</label><select id="s_bebas"><option value="1" ${s.bebas500?'selected':''}>Ya</option><option value="0" ${s.bebas500?'':'selected'}>Tidak</option></select>
   <div class="sub" style="margin-top:8px">Perubahan persen hanya berlaku untuk catatan baru.</div>
   <button class="btn" id="saveSet">Simpan pengaturan</button></div>
+  <div class="card"><h2>Biaya tetap</h2>
+  ${money('b_gaji','Gaji semua karyawan per bulan',s.gaji)}${money('b_listrik','Listrik per bulan',s.listrik)}${money('b_wifi','WiFi & teknisi per bulan',s.wifi)}
+  ${money('b_sewa','Sewa toko per tahun',s.sewa)}<label for="b_sewaBulan">Bulan jatuh tempo sewa</label><select id="b_sewaBulan">${BULAN.map((n,i)=>`<option value="${i+1}" ${s.sewaBulan===i+1?'selected':''}>${n}</option>`).join('')}</select>
+  ${money('b_thrKaryawan','THR semua karyawan',s.thrKaryawan)}${money('b_thrPelanggan','THR semua pelanggan setia',s.thrPelanggan)}
+  <label for="b_pBonus">Bonus karyawan (% dari sisa operasional)</label><input id="b_pBonus" inputmode="decimal" value="${s.pBonus}">
+  <button class="btn" id="saveBiaya">Simpan biaya tetap</button></div>
   <div class="card"><h2>Google Sheet</h2>
   <label for="url">URL Web App (akhiran /exec)</label><input id="url" type="url" autocapitalize="off" value="${esc(db.url)}">
   <label for="token">Kata sandi sinkron</label><input id="token" type="password" autocomplete="off" value="${esc(db.token)}">
@@ -255,11 +284,15 @@ document.addEventListener('click',e=>{
     const r={id:editing||'T-'+Date.now()+Math.random().toString(36).slice(2,6),type:'lain',date,cat:$('#cat').value,amount,note:$('#note').value.trim()};
     month=date.slice(0,7);editing=null;page='rekap';put(r);render();toast('Tersimpan');
   }
-  else if(b.id==='saveSet'||b.id==='saveZakat'){
+  else if(b.id==='saveSet'||b.id==='saveZakat'||b.id==='saveBiaya'){
+    if(b.id==='saveBiaya'){
+      for(const k of ['gaji','listrik','wifi','sewa','thrKaryawan','thrPelanggan'])db.set[k]=num($('#b_'+k).value);
+      db.set.sewaBulan=Number($('#b_sewaBulan').value);db.set.pBonus=qty($('#b_pBonus').value);
+    }else
     if(b.id==='saveSet'){
       const pu=parseFloat($('#s_pu').value.replace(',','.')),po=parseFloat($('#s_po').value.replace(',','.'));
       if(!(pu>=0&&po>=0&&pu+po<=100))return toast('Persen tidak valid');
-      Object.assign(db.set,{sisihan:num($('#s_sisihan').value),pUntung:pu,pOps:po,dasar:$('#s_dasar').value,saldoTabungan:num($('#s_tab').value),saldoOps:num($('#s_ops').value),grosir:num($('#s_grosir').value),saldoGrosir:num($('#s_sg').value),omzetAwal:num($('#s_omzet').value),bebas500:$('#s_bebas').value==='1'});
+      Object.assign(db.set,{sisihan:num($('#s_sisihan').value),pUntung:pu,pOps:po,dasar:$('#s_dasar').value,saldoTabungan:num($('#s_tab').value),saldoOps:num($('#s_ops').value),opsMulai:$('#s_opsMulai').value||db.set.opsMulai,grosir:num($('#s_grosir').value),saldoGrosir:num($('#s_sg').value),omzetAwal:num($('#s_omzet').value),bebas500:$('#s_bebas').value==='1'});
     }else for(const k of ['emas','kas','stok','piutang','utang'])db.set[k]=num($('#z_'+k).value);
     db.setAt=Date.now();db.setDirty=true;save();render();toast('Tersimpan');sync();
   }
