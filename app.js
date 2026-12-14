@@ -28,6 +28,7 @@ details summary::-webkit-details-marker{display:none}details summary h2{margin:0
 #bulanLabel{position:relative}#bulanLabel input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
 .rr summary{padding:11px 0;border-bottom:1px solid var(--garis);min-height:0}.rr summary>span:last-child{font-weight:700}.rr summary>span:last-child::after{content:' ▾';color:var(--biru);font-weight:400}.rr[open] summary{margin-bottom:4px}.rr[open] summary>span:last-child::after{content:' ▴'}.rr .item{padding-left:10px}
 .grid>*:last-child:nth-child(odd){grid-column:1/-1}
+.hero summary{position:relative}.hero .beras{position:absolute;top:0;right:0;font-size:11px;font-weight:700;color:var(--biru);background:rgba(37,99,235,.1);padding:3px 8px;border-radius:99px}.hero .akt{font-size:12px;color:var(--abu,#64748b);margin-top:2px;cursor:pointer}.hero .akt b{color:inherit;letter-spacing:1px}
 </style>`);
 const KEY='bukuwarung.v1';
 // Nilai awal. Semua bisa diubah di menu Atur.
@@ -96,10 +97,13 @@ function pajakTahun(y){
 const qty=v=>Math.max(0,parseFloat(String(v).replace(',','.'))||0);
 const isiItem=r=>{try{return JSON.parse(r.items)}catch(e){return[]}};
 // kas laci: saldo dana dikurangi belanja yang dibayar pakai kas kemarin
+const isMeta=i=>i.dana!==undefined||i.beras!==undefined;
+const berasDari=r=>{const m=r?isiItem(r).find(i=>i.beras!==undefined):null;return m?m.beras:0};
+let aktBuka=false;
 const kas=r=>{const a=r?isiItem(r):[],d=a.find(i=>i.dana!==undefined);if(!d)return null;const k=jumlah(a.filter(i=>i.k));const lebih=Math.max(0,k-d.dana);return{dana:d.dana,k,lebih,sisa:d.sisa!==undefined?d.sisa:Math.max(0,d.dana-k)}};
 const pakaiKas=r=>{const c=kas(r);return c?c.k-c.lebih:jumlah(isiItem(r).filter(i=>i.k))};
 let manualSales=false,sisaManual=false,sisaKemarin=null;
-const parseItems=r=>{try{const a=JSON.parse(r.items).filter(i=>i.dana===undefined);if(a.length)return a}catch(e){}return r&&r.purchase?[{n:'',q:1,h:r.purchase}]:[{n:'',q:1,h:0}]};
+const parseItems=r=>{try{const a=JSON.parse(r.items).filter(i=>!isMeta(i));if(a.length)return a}catch(e){}return r&&r.purchase?[{n:'',q:1,h:r.purchase}]:[{n:'',q:1,h:0}]};
 const itemRow=i=>`<div class="brg"><input class="b_n" placeholder="Nama barang" aria-label="Nama barang" value="${esc(i.n)}">
 <div class="b_bawah"><input class="b_q" inputmode="decimal" aria-label="Jumlah" value="${String(i.q).replace('.',',')}"><span>×</span><input class="b_h rp" inputmode="numeric" placeholder="Harga satuan" aria-label="Harga satuan" value="${ribu(i.h)}"><button type="button" class="b_x" aria-label="Hapus barang">✕</button></div>
 <div class="b_sub"></div><label class="b_k"><input type="checkbox" class="b_kas" ${i.k?'checked':''}> Dibayar pakai kas kemarin</label></div>`;
@@ -150,7 +154,7 @@ function donat(data){
   return `<div class="donut"><svg viewBox="0 0 120 120">${seg}<text x="60" y="57" text-anchor="middle">Total</text><text x="60" y="72" text-anchor="middle" class="tot">${jt(total)}</text></svg>
   <div>${data.map(([n,v],i)=>v?`<div class="dl"><i style="background:var(--s${i+1})"></i><span>${n}</span><b>${jt(v)}</b></div>`:'').join('')}</div></div>`;
 }
-document.addEventListener('click',e=>{const tr=e.target.closest('[data-bln]');if(tr){month=tr.dataset.bln;render();scrollTo(0,0);return}const t=e.target.closest('[data-tip]');if(t)t.closest('.card').querySelector('.tip').textContent=t.dataset.tip});
+document.addEventListener('click',e=>{const ak=e.target.closest('[data-akt]');if(ak){e.preventDefault();aktBuka=!aktBuka;render();return}const tr=e.target.closest('[data-bln]');if(tr){month=tr.dataset.bln;render();scrollTo(0,0);return}const t=e.target.closest('[data-tip]');if(t)t.closest('.card').querySelector('.tip').textContent=t.dataset.tip});
 // buka di bulan terakhir yang ada datanya
 function bulanTerakhir(){
   if(!all().some(r=>r.date.startsWith(month))){const d=all().map(r=>r.date).filter(x=>x<=today()).sort().pop();if(d)month=d.slice(0,7)}
@@ -181,7 +185,7 @@ function kartuHari(){
   const item=(n,v,ket)=>`<div class="item"><div class="j">${esc(n)}${ket?`<div class="sub">${ket}</div>`:''}</div><b style="font-size:14px">${rp(v)}</b></div>`;
   let isi='';
   if(h){
-    const items=isiItem(h).filter(i=>i.dana===undefined);
+    const items=isiItem(h).filter(i=>!isMeta(i));
     if(!items.length&&h.purchase)items.push({n:'Belanja barang',q:1,h:h.purchase});
     let list=items.map(i=>item(i.n||'Belanja barang',Math.round(i.q*i.h),[i.q!==1?`${String(i.q).replace('.',',')} × ${rp(i.h)}`:'',i.k?'pakai kas kemarin':''].filter(Boolean).join(' · '))).join('');
     if(h.home)list+=item('Kebutuhan rumah',h.home,'');
@@ -219,7 +223,7 @@ home(){
   const persen=db.set.sewa?Math.min(100,Math.round(w.ada/db.set.sewa*100)):0;
   const kmr=hariLihat,hk=hariRec(kmr);
   const lima=[1,2,3,4,5].map(n=>{const x=geser(hariLihat,n),r=hariRec(x);return row(tgl(x),r?rp(r.sales):'<span class="sub">belum dicatat</span>')}).join('');
-  return `<div class="card hero"><details data-d="kmrn" ${terbuka.has('kmrn')?'open':''}><summary><div class="sub">Penjualan ${sebut(kmr)} · ${tgl(kmr)}</div><div class="big">${hk?rp(hk.sales):'Belum dicatat'}</div><div class="tap">Ketuk untuk 5 hari sebelumnya</div></summary>${lima}</details>
+  return `<div class="card hero"><details data-d="kmrn" ${terbuka.has('kmrn')?'open':''}><summary><div class="sub">Penjualan ${sebut(kmr)} · ${tgl(kmr)}</div>${hk&&berasDari(hk)?`<div class="beras">Beras ${rp(berasDari(hk))}</div>`:''}<div class="big">${hk?rp(hk.sales):'Belum dicatat'}</div>${hk?`<div class="akt" data-akt="1">Total omset aktual <b>${aktBuka?rp(hk.sales+berasDari(hk)):'●●●●●●'}</b></div>`:''}<div class="tap">Ketuk untuk 5 hari sebelumnya</div></summary>${lima}</details>
    <div class="kec"><span class="sub">Penjualan ${BULAN[mm-1]}</span><span><b>${rp(m.omzet)}</b> ${naik(m.omzet,lalu.omzet)}</span></div>
    <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'+ Catat hari ini'}</button></div>
   ${kartuAlokasi()}
@@ -252,6 +256,7 @@ catat(){
     <label for="dana">Saldo dana</label><input id="dana" class="rp" inputmode="numeric" placeholder="boleh kosong" value="${hariIni?(hariIni.dana?ribu(hariIni.dana):'0'):''}">
     <label for="sisa">Sisa kas laci hari ini</label><input id="sisa" class="rp" inputmode="numeric" placeholder="otomatis: D dikurangi K" value="${hariIni?ribu(hariIni.sisa):''}">
     ${money('sales','Total penjualan hari ini (omzet)',r?.sales)}
+    ${money('beras','Omset beras (tambahan, boleh kosong)',r?berasDari(r):0)}
     <label>Belanja barang hari ini (jumlah × harga)</label><div id="daftar">${parseItems(r).map(itemRow).join('')}</div>
     <button type="button" class="btn alt" id="addItem">+ Tambah barang</button>
     <div class="row"><span>Total belanja</span><span id="totalBelanja"></span></div>
@@ -351,7 +356,7 @@ function preview(){
   document.querySelectorAll('.b_sub').forEach((e,k)=>e.textContent=list[k].h?rp(Math.round(list[k].q*list[k].h)):'');
   $('#totalBelanja').textContent=rp(belanja);
   const b=bagi(r), kasK=jumlah(list.filter(i=>i.k)), dana=$('#dana').value;
-  $('#preview').innerHTML=(kasK?row('Dibayar pakai kas kemarin',rp(kasK)):'')+(auto!==null?row('<b>Omzet otomatis</b>',rp(auto))+(manualSales&&auto!==r.sales?'<button type="button" class="btn alt" data-auto="1">Pakai omzet otomatis</button>':''):(danaAda?'<div class="sub">Omzet otomatis butuh sisa kas laci kemarin.</div>':''))+row(`Keuntungan ${r.pProfit}%`,rp(b.untung))+row(`Operasional ${r.pOps}%`,rp(b.ops))+row('Ke tabungan modal',rp(b.tabung),b.tabung<0?'minus':'plus')+'';
+  $('#preview').innerHTML=(kasK?row('Dibayar pakai kas kemarin',rp(kasK)):'')+(auto!==null?row('<b>Omzet otomatis</b>',rp(auto))+(manualSales&&auto!==r.sales?'<button type="button" class="btn alt" data-auto="1">Pakai omzet otomatis</button>':''):(danaAda?'<div class="sub">Omzet otomatis butuh sisa kas laci kemarin.</div>':''))+row(`Keuntungan ${r.pProfit}%`,rp(b.untung))+row(`Operasional ${r.pOps}%`,rp(b.ops))+row('Ke tabungan modal',rp(b.tabung),b.tabung<0?'minus':'plus')+(num($('#beras').value)?row('Total omset aktual (+ beras)',rp(r.sales+num($('#beras').value))):'');
 }
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
 
@@ -395,7 +400,7 @@ document.addEventListener('input',e=>{
   if(page==='catat'&&mode==='harian'&&$('#preview'))preview();
 });
 document.addEventListener('change',e=>{
-  if(e.target.id==='pilihHari'&&e.target.value&&e.target.value<=today()){hariLihat=e.target.value;month=hariLihat.slice(0,7);render();return}
+  if(e.target.id==='pilihHari'&&e.target.value&&e.target.value<=today()){hariLihat=e.target.value;month=hariLihat.slice(0,7);aktBuka=false;render();return}
   if(e.target.id==='date'&&mode==='harian'&&page==='catat'&&e.target.value){formDate=e.target.value;render()}
   if(e.target.id==='restore'&&e.target.files[0])e.target.files[0].text().then(t=>{
     const d=JSON.parse(t);if(!d.records)throw 0;
@@ -412,15 +417,15 @@ document.addEventListener('click',e=>{
   else if(b.dataset.add){page='catat';mode='harian';formDate=b.dataset.add;render();scrollTo(0,0)}
   else if(b.dataset.edit){asal=page;const r=db.records[b.dataset.edit];page='catat';mode=r.type;if(r.type==='harian')formDate=r.date;else editing=r.id;render();scrollTo(0,0)}
   else if(b.dataset.del){if(confirm('Hapus catatan ini?')){put({...db.records[b.dataset.del],deleted:true});render()}}
-  else if((b.id==='prev'||b.id==='next')&&page==='home'){const n=geser(hariLihat,b.id==='next'?-1:1);if(n<=today()){hariLihat=n;month=n.slice(0,7);render()}}
+  else if((b.id==='prev'||b.id==='next')&&page==='home'){const n=geser(hariLihat,b.id==='next'?-1:1);if(n<=today()){hariLihat=n;month=n.slice(0,7);aktBuka=false;render()}}
   else if(b.id==='prev'||b.id==='next'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+(b.id==='next'?1:-1),1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
   else if(b.id==='saveDay'){
     const id='H-'+formDate,old=db.records[id],keep=old&&!old.deleted,s=db.set;
     const r={id,type:'harian',date:formDate,sales:num($('#sales').value),purchase:0,setaside:num($('#setaside').value),home:num($('#home').value),grosir:0,note:$('#note').value.trim(),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
     const isi=readItems().filter(i=>i.n||i.h);
     if(isi.some(i=>!i.h||!i.q))return toast('Lengkapi jumlah dan harga barang');
-    r.purchase=jumlah(isi);const dana=$('#dana').value;r.items=JSON.stringify(dana?[...isi,{n:'',q:0,h:0,dana:num(dana),sisa:num($('#sisa').value)}]:isi);
-    if(!r.sales&&!r.purchase&&!dana)return toast('Isi penjualan atau belanja dulu');
+    r.purchase=jumlah(isi);const dana=$('#dana').value,beras=num($('#beras').value),meta={n:'',q:0,h:0};if(dana)Object.assign(meta,{dana:num(dana),sisa:num($('#sisa').value)});if(beras)meta.beras=beras;r.items=JSON.stringify(dana||beras?[...isi,meta]:isi);
+    if(!r.sales&&!r.purchase&&!dana&&!beras)return toast('Isi penjualan atau belanja dulu');
     if(bagi(r).tabung<0)return toast('Sisihan kurang dari jatah persen');
     month=formDate.slice(0,7);if(formDate<=today())hariLihat=formDate;page='home';put(r);render();toast('Tersimpan');
   }
