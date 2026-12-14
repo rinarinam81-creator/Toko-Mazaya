@@ -24,8 +24,9 @@ details summary::-webkit-details-marker{display:none}details summary h2{margin:0
 .b_k{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-size:13px}.brg .b_k input{width:22px;height:22px;min-height:0;flex:none;margin:0;padding:0}
 .hero details summary{display:block;min-height:0}.hero details summary b{white-space:normal}.hero details summary b::after,.alok summary::after{content:none}
 .hero .tap{font-size:12px;color:var(--biru);margin-top:2px}.hero .kec{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 12px;font-size:13px}
-.alok summary b::after{content:none!important}.alr{display:grid;grid-template-columns:.9fr 1.1fr 1.1fr;gap:8px;align-items:end}.alr b{display:block;font-size:15px;margin-top:2px;white-space:nowrap}.alr .sub{font-size:12px}.alok .mini b{font-size:14px}.alok details summary{display:block}
+.alok summary b::after{content:none!important}.alr{display:grid;grid-template-columns:.8fr 1fr 1fr 1fr;gap:4px;align-items:end}.alr b{display:block;font-size:12.5px;margin-top:2px;white-space:nowrap;letter-spacing:-.2px}.alr .sub{font-size:11px;white-space:nowrap}.alok .mini b{font-size:14px}.alok details summary{display:block}
 #bulanLabel{position:relative}#bulanLabel input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.rr summary{padding:11px 0;border-bottom:1px solid var(--garis);min-height:0}.rr summary>span:last-child{font-weight:700}.rr summary>span:last-child::after{content:' ▾';color:var(--biru);font-weight:400}.rr[open] summary{margin-bottom:4px}.rr[open] summary>span:last-child::after{content:' ▴'}.rr .item{padding-left:10px}
 </style>`);
 const KEY='bukuwarung.v1';
 // Nilai awal. Semua bisa diubah di menu Atur.
@@ -148,7 +149,7 @@ function donat(data){
   return `<div class="donut"><svg viewBox="0 0 120 120">${seg}<text x="60" y="57" text-anchor="middle">Total</text><text x="60" y="72" text-anchor="middle" class="tot">${jt(total)}</text></svg>
   <div>${data.map(([n,v],i)=>v?`<div class="dl"><i style="background:var(--s${i+1})"></i><span>${n}</span><b>${jt(v)}</b></div>`:'').join('')}</div></div>`;
 }
-document.addEventListener('click',e=>{const t=e.target.closest('[data-tip]');if(t)t.closest('.card').querySelector('.tip').textContent=t.dataset.tip});
+document.addEventListener('click',e=>{const tr=e.target.closest('[data-bln]');if(tr){month=tr.dataset.bln;render();scrollTo(0,0);return}const t=e.target.closest('[data-tip]');if(t)t.closest('.card').querySelector('.tip').textContent=t.dataset.tip});
 // buka di bulan terakhir yang ada datanya
 function bulanTerakhir(){
   if(!all().some(r=>r.date.startsWith(month))){const d=all().map(r=>r.date).filter(x=>x<=today()).sort().pop();if(d)month=d.slice(0,7)}
@@ -167,8 +168,8 @@ const hariRec=k=>all().find(r=>r.type==='harian'&&r.date===k&&!r.deleted);
 function kartuAlokasi(){
   const k=hariLihat,h=hariRec(k),b=h?bagi(h):null;
   const sel=(l,v)=>`<div><div class="sub">${l}</div><b>${h?rp(v):'-'}</b></div>`;
-  const baris=[2,3,4,5,6].map(n=>{const x=geser(hariLihat,n),r=hariRec(x),q=r&&bagi(r);return `<div class="alr" style="padding:10px 0;border-top:1px solid var(--garis)"><b>${tgl(x)}</b>${r?`<b>${rp(q.untung)}</b><b>${rp(q.ops)}</b>`:'<span class="sub" style="grid-column:2/4">belum dicatat</span>'}</div>`}).join('');
-  return `<div class="card alok"><details data-d="alok" ${terbuka.has('alok')?'open':''}><summary><div class="alr"><div><div class="sub">Alokasi ${sebut(k)}</div><b>${tgl(k)}</b></div>${sel('Untung '+(h?h.pProfit:2)+'%',b&&b.untung)}${sel('Ops '+(h?h.pOps:5)+'%',b&&b.ops)}</div><div class="sub" style="margin-top:8px;color:var(--biru)">Ketuk untuk 5 hari sebelumnya</div></summary>${baris}</details></div>`;
+  const baris=[1,2,3,4,5].map(n=>{const x=geser(hariLihat,n),r=hariRec(x),q=r&&bagi(r);return `<div class="alr" style="padding:10px 0;border-top:1px solid var(--garis)"><b>${tgl(x)}</b>${r?`<b>${rp(q.untung)}</b><b>${rp(q.ops)}</b><b>${rp(q.tabung)}</b>`:'<span class="sub" style="grid-column:2/5">belum dicatat</span>'}</div>`}).join('');
+  return `<div class="card alok"><details data-d="alok" ${terbuka.has('alok')?'open':''}><summary><div class="alr"><div><div class="sub">Alokasi ${sebut(k)}</div><b>${tgl(k)}</b></div>${sel('Untung '+(h?h.pProfit:2)+'%',b&&b.untung)}${sel('Ops '+(h?h.pOps:5)+'%',b&&b.ops)}${sel('Tab. modal',b&&b.tabung)}</div><div class="sub" style="margin-top:8px;color:var(--biru)">Ketuk untuk 5 hari sebelumnya</div></summary>${baris}</details></div>`;
 }
 function kartuHari(){
   const k=hariLihat,h=hariRec(k),c=kas(h),
@@ -180,7 +181,6 @@ function kartuHari(){
     const items=isiItem(h).filter(i=>i.dana===undefined);
     if(!items.length&&h.purchase)items.push({n:'Belanja barang',q:1,h:h.purchase});
     let list=items.map(i=>item(i.n||'Belanja barang',Math.round(i.q*i.h),[i.q!==1?`${String(i.q).replace('.',',')} × ${rp(i.h)}`:'',i.k?'pakai kas kemarin':''].filter(Boolean).join(' · '))).join('');
-    if(h.grosir)list+=item('Setoran grosir',h.grosir,'');
     if(h.home)list+=item('Kebutuhan rumah',h.home,'');
     list+=lain.map(r=>`<div class="item"><div class="j">${esc(r.note)||CAT[r.cat]}<div class="sub">${rp(r.amount)}</div></div>${aksi(r,true)}</div>`).join('');
     isi=row('Total omset',`<b>${rp(h.sales)}</b>`)+row('Sisa saldo sebelumnya',lalu?rp(kas(lalu).sisa):'-')
@@ -215,7 +215,7 @@ home(){
     kat[/gaji|bonus|thr/i.test(r.note)?'Gaji & bonus':/token|listrik/i.test(r.note)?'Listrik':/wifi/i.test(r.note)?'WiFi':/sewa/i.test(r.note)?'Sewa':'Lainnya']+=r.amount;
   const persen=db.set.sewa?Math.min(100,Math.round(w.ada/db.set.sewa*100)):0;
   const kmr=hariLihat,hk=hariRec(kmr);
-  const lima=[2,3,4,5,6].map(n=>{const x=geser(hariLihat,n),r=hariRec(x);return row(tgl(x),r?rp(r.sales):'<span class="sub">belum dicatat</span>')}).join('');
+  const lima=[1,2,3,4,5].map(n=>{const x=geser(hariLihat,n),r=hariRec(x);return row(tgl(x),r?rp(r.sales):'<span class="sub">belum dicatat</span>')}).join('');
   return `<div class="card hero"><details data-d="kmrn" ${terbuka.has('kmrn')?'open':''}><summary><div class="sub">Penjualan ${sebut(kmr)} · ${tgl(kmr)}</div><div class="big">${hk?rp(hk.sales):'Belum dicatat'}</div><div class="tap">Ketuk untuk 5 hari sebelumnya</div></summary>${lima}</details>
    <div class="kec"><span class="sub">Penjualan ${BULAN[mm-1]}</span><span><b>${rp(m.omzet)}</b> ${naik(m.omzet,lalu.omzet)}</span></div>
    <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'+ Catat hari ini'}</button></div>
@@ -269,13 +269,19 @@ catat(){
 },
 rekap(){
   const list=all().filter(r=>r.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date)), m=rekap(list), y=month.slice(0,4);
-  return `<div class="card"><h2>Pemasukan &amp; pengeluaran</h2>
-  ${row('Total penjualan',rp(m.omzet))}${row('Pemasukan lain',rp(m.lain))}${row('Belanja barang',rp(m.belanja))}${row('Belanja pakai tabungan',rp(m.modalPakai))}${row('Biaya operasional',rp(m.opsPakai))}${row('Bayar setoran grosir',rp(m.grosirBayar))}
-  ${row('Selisih kas',rp(m.masuk-m.keluar),m.masuk-m.keluar<0?'minus':'plus')}</div>
+  const asc=[...list].reverse(), hr=asc.filter(r=>r.type==='harian'), ln=c=>asc.filter(r=>r.type==='lain'&&r.cat===c);
+  const baris=a=>a.filter(x=>x[1]).map(([t,v,sub])=>`<div class="item"><div class="j">${t}${sub?`<div class="sub">${sub}</div>`:''}</div><b style="font-size:14px">${rp(v)}</b></div>`).join('')||'<div class="sub">Belum ada.</div>';
+  const dh=(fn,sub)=>hr.map(r=>[tgl(r.date),fn(r),sub?sub(r):'']);
+  const dl=c=>ln(c).map(r=>[tgl(r.date),r.amount,esc(r.note)||CAT[r.cat]]);
+  const rr=(k,label,val,isi,cls='')=>`<details class="rr" data-d="rk${k}" ${terbuka.has('rk'+k)?'open':''}><summary><span>${label}</span><span class="${cls}">${rp(val)}</span></summary>${baris(isi)}</details>`;
+  const kas0=m.masuk-m.keluar;
+  return `<div class="card"><h2>Pemasukan &amp; pengeluaran</h2><div class="sub" style="margin-bottom:6px">Ketuk angka untuk melihat asalnya.</div>
+  ${rr(1,'Total penjualan',m.omzet,dh(r=>r.sales))}${rr(2,'Pemasukan lain',m.lain,dl('masuk'))}${rr(3,'Belanja barang',m.belanja,[...dh(r=>r.purchase),...dl('beli')])}${rr(4,'Belanja pakai tabungan',m.modalPakai,dl('modal'))}${rr(5,'Biaya operasional',m.opsPakai,dl('ops'))}${rr(6,'Bayar setoran grosir',m.grosirBayar,dl('grosir'))}
+  ${rr(7,'Selisih kas',kas0,[['Total pemasukan',m.masuk,'penjualan + pemasukan lain'],['Total pengeluaran',-m.keluar,'belanja + operasional + tabungan terpakai + grosir']],kas0<0?'minus':'plus')}</div>
   <div class="card"><h2>Pembagian sisihan</h2>
-  ${row('Total disisihkan',rp(m.sisih))}${row('Jatah keuntungan',rp(m.untung))}${row('Kebutuhan rumah',rp(m.rumah),'minus')}${row('Keuntungan bersih',rp(m.bersih))}${row('Jatah operasional',rp(m.opsJatah))}${row('Operasional terpakai',rp(m.opsPakai))}${row('Masuk tabungan modal',rp(m.tabung))}${row('Tabungan terpakai',rp(m.modalPakai))}${row('Disisihkan untuk grosir',rp(m.grosir))}</div>
+  ${rr(8,'Total disisihkan',m.sisih,dh(r=>r.setaside))}${rr(9,'Jatah keuntungan',m.untung,dh(r=>bagi(r).untung,r=>r.pProfit+'% dari '+(r.base==='omzet'?'penjualan':'sisihan')))}${rr(10,'Kebutuhan rumah',m.rumah,[...dh(r=>r.home),...dl('rumah')],'minus')}${rr(11,'Keuntungan bersih',m.bersih,[['Jatah keuntungan',m.untung,''],['Kebutuhan rumah',-m.rumah,'']])}${rr(12,'Jatah operasional',m.opsJatah,dh(r=>bagi(r).ops,r=>r.pOps+'%'))}${rr(13,'Operasional terpakai',m.opsPakai,dl('ops'))}${rr(14,'Masuk tabungan modal',m.tabung,dh(r=>bagi(r).tabung,()=>'sisihan − untung − operasional'))}${rr(15,'Tabungan terpakai',m.modalPakai,dl('modal'))}${rr(16,'Disisihkan untuk grosir',m.grosir,dh(r=>r.grosir||0))}</div>
   <div class="card"><h2>Rekap tahun ${y}</h2><div class="scroll"><table><tr><th>Bulan</th><th>Penjualan</th><th>Bersih</th><th>Tabungan</th></tr>
-  ${BULAN.map((n,i)=>{const t=rekap(all().filter(r=>r.date.startsWith(y+'-'+String(i+1).padStart(2,'0'))));return t.masuk||t.keluar||t.sisih||t.rumah?`<tr><td>${n.slice(0,3)}</td><td>${rp(t.omzet)}</td><td>${rp(t.bersih)}</td><td>${rp(t.tabung-t.modalPakai)}</td></tr>`:''}).join('')}</table></div></div>
+  ${BULAN.map((n,i)=>{const t=rekap(all().filter(r=>r.date.startsWith(y+'-'+String(i+1).padStart(2,'0'))));return t.masuk||t.keluar||t.sisih||t.rumah?`<tr data-bln="${y}-${String(i+1).padStart(2,'0')}" style="cursor:pointer"><td>${n.slice(0,3)}</td><td>${rp(t.omzet)}</td><td>${rp(t.bersih)}</td><td>${rp(t.tabung-t.modalPakai)}</td></tr>`:''}).join('')}</table></div></div>
   <div class="card"><h2>Riwayat bulan ini</h2>${list.length?list.map(r=>`<div class="item"><div class="j">${r.type==='harian'?`<b>${tgl(r.date)}</b> · Harian<div class="sub">Jual ${rp(r.sales)} · Belanja ${rp(r.purchase)}</div>`:`<b>${tgl(r.date)}</b> · ${rp(r.amount)}<div class="sub">${CAT[r.cat]}${r.note?' · '+esc(r.note):''}</div>`}</div><button data-edit="${r.id}">Ubah</button><button class="x" data-del="${r.id}">Hapus</button></div>`).join(''):'<div class="sub">Belum ada catatan.</div>'}</div>`;
 },
 pajak(){
