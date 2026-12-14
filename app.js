@@ -25,6 +25,7 @@ details summary::-webkit-details-marker{display:none}details summary h2{margin:0
 .hero details summary{display:block;min-height:0}.hero details summary b{white-space:normal}.hero details summary b::after,.alok summary::after{content:none}
 .hero .tap{font-size:12px;color:var(--biru);margin-top:2px}.hero .kec{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 12px;font-size:13px}
 .alok summary b::after{content:none!important}.alr{display:grid;grid-template-columns:.9fr 1.1fr 1.1fr;gap:8px;align-items:end}.alr b{display:block;font-size:15px;margin-top:2px;white-space:nowrap}.alr .sub{font-size:12px}.alok .mini b{font-size:14px}.alok details summary{display:block}
+#bulanLabel{position:relative}#bulanLabel input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
 </style>`);
 const KEY='bukuwarung.v1';
 // Nilai awal. Semua bisa diubah di menu Atur.
@@ -50,7 +51,8 @@ const tgl=s=>new Date(s+'T00:00').toLocaleDateString('id-ID',{day:'numeric',mont
 const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const CAT={ops:'Biaya operasional',rumah:'Kebutuhan rumah (barang warung)',modal:'Belanja pakai tabungan modal',beli:'Belanja barang tambahan',grosir:'Bayar setoran ke grosir',masuk:'Pemasukan lain'};
 
-let month=today().slice(0,7),page='home',mode='harian',editing=null,formDate=today();
+let hariLihat=(()=>{const d=new Date(today()+'T12:00');d.setDate(d.getDate()-1);return d.toISOString().slice(0,10)})();
+let month=hariLihat.slice(0,7),page='home',mode='harian',editing=null,formDate=today();
 
 const all=()=>Object.values(db.records).filter(r=>!r.deleted);
 
@@ -91,14 +93,14 @@ function pajakTahun(y){
 /* ===== DAFTAR BELANJA ===== */
 const qty=v=>Math.max(0,parseFloat(String(v).replace(',','.'))||0);
 const isiItem=r=>{try{return JSON.parse(r.items)}catch(e){return[]}};
-// kas laci: saldo dana (D) dikurangi belanja yang dibayar pakai kas kemarin (K)
+// kas laci: saldo dana dikurangi belanja yang dibayar pakai kas kemarin
 const kas=r=>{const a=r?isiItem(r):[],d=a.find(i=>i.dana!==undefined);if(!d)return null;const k=jumlah(a.filter(i=>i.k));const lebih=Math.max(0,k-d.dana);return{dana:d.dana,k,lebih,sisa:d.sisa!==undefined?d.sisa:Math.max(0,d.dana-k)}};
 const pakaiKas=r=>{const c=kas(r);return c?c.k-c.lebih:jumlah(isiItem(r).filter(i=>i.k))};
 let manualSales=false,sisaManual=false,sisaKemarin=null;
 const parseItems=r=>{try{const a=JSON.parse(r.items).filter(i=>i.dana===undefined);if(a.length)return a}catch(e){}return r&&r.purchase?[{n:'',q:1,h:r.purchase}]:[{n:'',q:1,h:0}]};
 const itemRow=i=>`<div class="brg"><input class="b_n" placeholder="Nama barang" aria-label="Nama barang" value="${esc(i.n)}">
 <div class="b_bawah"><input class="b_q" inputmode="decimal" aria-label="Jumlah" value="${String(i.q).replace('.',',')}"><span>×</span><input class="b_h rp" inputmode="numeric" placeholder="Harga satuan" aria-label="Harga satuan" value="${ribu(i.h)}"><button type="button" class="b_x" aria-label="Hapus barang">✕</button></div>
-<div class="b_sub"></div><label class="b_k"><input type="checkbox" class="b_kas" ${i.k?'checked':''}> Dibayar pakai kas kemarin (K)</label></div>`;
+<div class="b_sub"></div><label class="b_k"><input type="checkbox" class="b_kas" ${i.k?'checked':''}> Dibayar pakai kas kemarin</label></div>`;
 const readItems=()=>[...document.querySelectorAll('.brg')].map(e=>({n:e.querySelector('.b_n').value.trim(),q:qty(e.querySelector('.b_q').value),h:num(e.querySelector('.b_h').value),...(e.querySelector('.b_kas').checked?{k:1}:{})}));
 const jumlah=a=>a.reduce((s,i)=>s+Math.round(i.q*i.h),0);
 
@@ -157,33 +159,36 @@ const terbuka=new Set();let asal='rekap';
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.d;if(k)e.target.open?terbuka.add(k):terbuka.delete(k)},true);
 const lipat=(k,judul,total,isi)=>`<details class="card chart" data-d="${k}" ${terbuka.has(k)?'open':''}><summary><h2>${judul}</h2><b>${total}</b></summary>${isi}</details>`;
 const aksi=(r,hapus)=>`<button data-edit="${r.id}">Ubah</button>${hapus?`<button class="x" data-del="${r.id}">Hapus</button>`:''}`;
+const geser=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
+const namaHari=k=>new Date(k+'T12:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'short',year:'numeric'});
+const sebut=k=>k===today()?'hari ini':k===geser(today(),1)?'kemarin':'';
 const hariMundur=n=>{const d=new Date(today()+'T12:00');d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
 const hariRec=k=>all().find(r=>r.type==='harian'&&r.date===k&&!r.deleted);
 function kartuAlokasi(){
-  const k=hariMundur(1),h=hariRec(k),b=h?bagi(h):null;
+  const k=hariLihat,h=hariRec(k),b=h?bagi(h):null;
   const sel=(l,v)=>`<div><div class="sub">${l}</div><b>${h?rp(v):'-'}</b></div>`;
-  const baris=[2,3,4,5,6].map(n=>{const x=hariMundur(n),r=hariRec(x),q=r&&bagi(r);return `<div class="alr" style="padding:10px 0;border-top:1px solid var(--garis)"><b>${tgl(x)}</b>${r?`<b>${rp(q.untung)}</b><b>${rp(q.ops)}</b>`:'<span class="sub" style="grid-column:2/4">belum dicatat</span>'}</div>`}).join('');
-  return `<div class="card alok"><details data-d="alok" ${terbuka.has('alok')?'open':''}><summary><div class="alr"><div><div class="sub">Alokasi kemarin</div><b>${tgl(k)}</b></div>${sel('Untung '+(h?h.pProfit:2)+'%',b&&b.untung)}${sel('Ops '+(h?h.pOps:5)+'%',b&&b.ops)}</div><div class="sub" style="margin-top:8px;color:var(--biru)">Ketuk untuk 5 hari sebelumnya</div></summary>${baris}</details></div>`;
+  const baris=[2,3,4,5,6].map(n=>{const x=geser(hariLihat,n),r=hariRec(x),q=r&&bagi(r);return `<div class="alr" style="padding:10px 0;border-top:1px solid var(--garis)"><b>${tgl(x)}</b>${r?`<b>${rp(q.untung)}</b><b>${rp(q.ops)}</b>`:'<span class="sub" style="grid-column:2/4">belum dicatat</span>'}</div>`}).join('');
+  return `<div class="card alok"><details data-d="alok" ${terbuka.has('alok')?'open':''}><summary><div class="alr"><div><div class="sub">Alokasi ${sebut(k)}</div><b>${tgl(k)}</b></div>${sel('Untung '+(h?h.pProfit:2)+'%',b&&b.untung)}${sel('Ops '+(h?h.pOps:5)+'%',b&&b.ops)}</div><div class="sub" style="margin-top:8px;color:var(--biru)">Ketuk untuk 5 hari sebelumnya</div></summary>${baris}</details></div>`;
 }
-function kartuKemarin(){
-  const d=new Date(today()+'T12:00');d.setDate(d.getDate()-1);
-  const k=d.toISOString().slice(0,10), list=all().filter(r=>r.date===k), h=list.find(r=>r.type==='harian'), lain=list.filter(r=>r.type==='lain'&&r.cat!=='masuk');
-  let isi=h?row('Penjualan',`<span class="plus">${rp(h.sales)}</span>`):'<div class="sub">Penjualan kemarin belum dicatat.</div>';
-  const keluar=[];
+function kartuHari(){
+  const k=hariLihat,h=hariRec(k),c=kas(h),
+    lalu=all().filter(x=>x.type==='harian'&&x.date<k&&kas(x)).sort((a,b)=>b.date.localeCompare(a.date))[0],
+    lain=all().filter(r=>r.date===k&&r.type==='lain'&&r.cat!=='masuk');
+  const item=(n,v,ket)=>`<div class="item"><div class="j">${esc(n)}${ket?`<div class="sub">${ket}</div>`:''}</div><b style="font-size:14px">${rp(v)}</b></div>`;
+  let isi='';
   if(h){
     const items=isiItem(h).filter(i=>i.dana===undefined);
-    if(!items.length&&h.purchase)items.push(...[{n:'Belanja barang',q:1,h:h.purchase}]);
-    for(const i of items)keluar.push([(i.n||'Belanja barang')+(i.k?' (K)':''),Math.round(i.q*i.h),i.q!==1?`${String(i.q).replace('.',',')} × ${rp(i.h)}`:'']);
-    if(h.grosir)keluar.push(['Setoran grosir',h.grosir,'']);
-    if(h.home)keluar.push(['Kebutuhan rumah',h.home,'']);
-  }
-  const c=kas(h);if(c)isi+=row('Saldo dana',rp(c.dana))+row('Dibayar pakai kas (K)',rp(c.k))+row('<b>Sisa kas laci</b>',rp(c.sisa),'plus');
-  isi+=`<h2 style="margin:14px 0 4px">Pengeluaran kemarin</h2>`;
-  isi+=keluar.map(([n,v,ket])=>`<div class="item"><div class="j">${esc(n)}${ket?`<div class="sub">${ket}</div>`:''}</div><b style="font-size:14px">${rp(v)}</b></div>`).join('');
-  isi+=lain.map(r=>`<div class="item"><div class="j">${esc(r.note)||CAT[r.cat]}<div class="sub">${rp(r.amount)}</div></div>${aksi(r,true)}</div>`).join('');
-  if(!keluar.length&&!lain.length)isi+='<div class="sub">Belum ada pengeluaran.</div>';
-  isi+=h?`<button class="btn alt" data-edit="${h.id}">Ubah catatan kemarin</button>`:`<button class="btn alt" data-add="${k}">+ Catat kemarin</button>`;
-  return `<div class="card"><h2>Kemarin <span class="sub">${tgl(k)}</span></h2>${isi}</div>`;
+    if(!items.length&&h.purchase)items.push({n:'Belanja barang',q:1,h:h.purchase});
+    let list=items.map(i=>item(i.n||'Belanja barang',Math.round(i.q*i.h),[i.q!==1?`${String(i.q).replace('.',',')} × ${rp(i.h)}`:'',i.k?'pakai kas kemarin':''].filter(Boolean).join(' · '))).join('');
+    if(h.grosir)list+=item('Setoran grosir',h.grosir,'');
+    if(h.home)list+=item('Kebutuhan rumah',h.home,'');
+    list+=lain.map(r=>`<div class="item"><div class="j">${esc(r.note)||CAT[r.cat]}<div class="sub">${rp(r.amount)}</div></div>${aksi(r,true)}</div>`).join('');
+    isi=row('Total omset',`<b>${rp(h.sales)}</b>`)+row('Sisa saldo sebelumnya',lalu?rp(kas(lalu).sisa):'-')
+      +`<details data-d="pgl" ${terbuka.has('pgl')?'open':''}><summary><span>Pengeluaran</span><b>${rp(h.purchase)}</b></summary>${list||'<div class="sub">Tidak ada rincian.</div>'}</details>`
+      +row('Saldo dana',c?rp(c.dana):'-')+row('<b>Sisa saldo hari ini</b>',c?`<b>${rp(c.sisa)}</b>`:'-','plus')
+      +`<button class="btn alt" data-edit="${h.id}">Ubah catatan hari ini</button>`.replace('hari ini',sebut(k)||'hari itu');
+  }else isi=`<div class="sub">Belum dicatat.</div>`+(lain.length?lain.map(r=>`<div class="item"><div class="j">${esc(r.note)||CAT[r.cat]}<div class="sub">${rp(r.amount)}</div></div>${aksi(r,true)}</div>`).join(''):'')+`<button class="btn alt" data-add="${k}">+ Catat hari ini</button>`.replace('hari ini',sebut(k)||'hari itu');
+  return `<div class="card"><h2>Rincian <span class="sub">${namaHari(k)}</span></h2>${isi}</div>`;
 }
 function kartuBulanLalu(){
   const [y,m]=today().split('-').map(Number), key=m>1?y+'-'+String(m-1).padStart(2,'0'):(y-1)+'-12';
@@ -209,13 +214,13 @@ home(){
   for(const r of all())if(r.type==='lain'&&r.cat==='ops'&&r.date.startsWith(y))
     kat[/gaji|bonus|thr/i.test(r.note)?'Gaji & bonus':/token|listrik/i.test(r.note)?'Listrik':/wifi/i.test(r.note)?'WiFi':/sewa/i.test(r.note)?'Sewa':'Lainnya']+=r.amount;
   const persen=db.set.sewa?Math.min(100,Math.round(w.ada/db.set.sewa*100)):0;
-  const kmr=hariMundur(1),hk=hariRec(kmr);
-  const lima=[2,3,4,5,6].map(n=>{const x=hariMundur(n),r=hariRec(x);return row(tgl(x),r?rp(r.sales):'<span class="sub">belum dicatat</span>')}).join('');
-  return `<div class="card hero"><details data-d="kmrn" ${terbuka.has('kmrn')?'open':''}><summary><div class="sub">Penjualan kemarin · ${tgl(kmr)}</div><div class="big">${hk?rp(hk.sales):'Belum dicatat'}</div><div class="tap">Ketuk untuk 5 hari sebelumnya</div></summary>${lima}</details>
+  const kmr=hariLihat,hk=hariRec(kmr);
+  const lima=[2,3,4,5,6].map(n=>{const x=geser(hariLihat,n),r=hariRec(x);return row(tgl(x),r?rp(r.sales):'<span class="sub">belum dicatat</span>')}).join('');
+  return `<div class="card hero"><details data-d="kmrn" ${terbuka.has('kmrn')?'open':''}><summary><div class="sub">Penjualan ${sebut(kmr)} · ${tgl(kmr)}</div><div class="big">${hk?rp(hk.sales):'Belum dicatat'}</div><div class="tap">Ketuk untuk 5 hari sebelumnya</div></summary>${lima}</details>
    <div class="kec"><span class="sub">Penjualan ${BULAN[mm-1]}</span><span><b>${rp(m.omzet)}</b> ${naik(m.omzet,lalu.omzet)}</span></div>
    <button class="btn" data-go="catat">${hari?'Ubah catatan hari ini':'+ Catat hari ini'}</button></div>
   ${kartuAlokasi()}
-  ${kartuKemarin()}
+  ${kartuHari()}
   ${kartuBulanLalu()}
   <div class="grid">
    ${tile('Keuntungan bersih',rp(m.bersih),naik(m.bersih,lalu.bersih))}
@@ -242,7 +247,7 @@ catat(){
     const lalu=all().filter(x=>x.type==='harian'&&x.date<formDate&&kas(x)).sort((a,b)=>b.date.localeCompare(a.date))[0], hariIni=kas(r);manualSales=!!r;sisaManual=!!hariIni;sisaKemarin=lalu?kas(lalu).sisa:null;
     return `<div class="card">${seg}<label for="date">Tanggal</label><input id="date" type="date" value="${formDate}">
     ${lalu?row('Sisa kas laci kemarin <span class="sub">'+tgl(lalu.date)+'</span>',rp(kas(lalu).sisa)):''}
-    <label for="dana">Saldo dana (D)</label><input id="dana" class="rp" inputmode="numeric" placeholder="boleh kosong" value="${hariIni?(hariIni.dana?ribu(hariIni.dana):'0'):''}">
+    <label for="dana">Saldo dana</label><input id="dana" class="rp" inputmode="numeric" placeholder="boleh kosong" value="${hariIni?(hariIni.dana?ribu(hariIni.dana):'0'):''}">
     <label for="sisa">Sisa kas laci hari ini</label><input id="sisa" class="rp" inputmode="numeric" placeholder="otomatis: D dikurangi K" value="${hariIni?ribu(hariIni.sisa):''}">
     ${money('sales','Total penjualan hari ini (omzet)',r?.sales)}
     <label>Belanja barang hari ini (jumlah × harga)</label><div id="daftar">${parseItems(r).map(itemRow).join('')}</div>
@@ -322,7 +327,10 @@ const NAV={home:'Beranda',rekap:'Rekap',catat:'Catat',pajak:'Pajak·Zakat',atur:
 
 function render(){
   $('#nav').innerHTML=Object.entries(NAV).map(([k,v])=>`<button data-go="${k}" class="${page===k?'on':''}"><svg viewBox="0 0 24 24">${ICON[k]}</svg>${v}</button>`).join('');
-  $('#bulanLabel').textContent=BULAN[Number(month.slice(5))-1]+' '+month.slice(0,4);
+  const hm=page==='home';
+  $('#bulanLabel').innerHTML=hm?`<span>${new Date(hariLihat+'T12:00').toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span><input type="date" id="pilihHari" value="${hariLihat}" max="${today()}" aria-label="Pilih tanggal">`:BULAN[Number(month.slice(5))-1]+' '+month.slice(0,4);
+  $('#prev').setAttribute('aria-label',hm?'Hari sebelumnya':'Bulan sebelumnya');$('#next').setAttribute('aria-label',hm?'Hari berikutnya':'Bulan berikutnya');
+  $('#next').style.opacity=hm&&hariLihat>=today()?.35:1;
   $('#view').innerHTML=views[page]();
   if(page==='catat'&&mode==='harian')preview();
   badge();
@@ -338,7 +346,7 @@ function preview(){
   document.querySelectorAll('.b_sub').forEach((e,k)=>e.textContent=list[k].h?rp(Math.round(list[k].q*list[k].h)):'');
   $('#totalBelanja').textContent=rp(belanja);
   const b=bagi(r), kasK=jumlah(list.filter(i=>i.k)), sisa=r.sales-(belanja-kasK)-r.setaside-num($('#grosir').value), dana=$('#dana').value;
-  $('#preview').innerHTML=(kasK?row('Dibayar pakai kas (K)',rp(kasK)):'')+(auto!==null?row('<b>Omzet otomatis</b>',rp(auto))+(manualSales&&auto!==r.sales?'<button type="button" class="btn alt" data-auto="1">Pakai omzet otomatis</button>':''):(danaAda?'<div class="sub">Omzet otomatis butuh sisa kas laci kemarin.</div>':''))+row(`Keuntungan ${r.pProfit}%`,rp(b.untung))+row(`Operasional ${r.pOps}%`,rp(b.ops))+row('Ke tabungan modal',rp(b.tabung),b.tabung<0?'minus':'plus')+row('Sisa di luar sisihan',rp(sisa),sisa<0?'minus':'');
+  $('#preview').innerHTML=(kasK?row('Dibayar pakai kas kemarin',rp(kasK)):'')+(auto!==null?row('<b>Omzet otomatis</b>',rp(auto))+(manualSales&&auto!==r.sales?'<button type="button" class="btn alt" data-auto="1">Pakai omzet otomatis</button>':''):(danaAda?'<div class="sub">Omzet otomatis butuh sisa kas laci kemarin.</div>':''))+row(`Keuntungan ${r.pProfit}%`,rp(b.untung))+row(`Operasional ${r.pOps}%`,rp(b.ops))+row('Ke tabungan modal',rp(b.tabung),b.tabung<0?'minus':'plus')+row('Sisa di luar sisihan',rp(sisa),sisa<0?'minus':'');
 }
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
 
@@ -382,6 +390,7 @@ document.addEventListener('input',e=>{
   if(page==='catat'&&mode==='harian'&&$('#preview'))preview();
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='pilihHari'&&e.target.value&&e.target.value<=today()){hariLihat=e.target.value;month=hariLihat.slice(0,7);render();return}
   if(e.target.id==='date'&&mode==='harian'&&page==='catat'&&e.target.value){formDate=e.target.value;render()}
   if(e.target.id==='restore'&&e.target.files[0])e.target.files[0].text().then(t=>{
     const d=JSON.parse(t);if(!d.records)throw 0;
@@ -398,6 +407,7 @@ document.addEventListener('click',e=>{
   else if(b.dataset.add){page='catat';mode='harian';formDate=b.dataset.add;render();scrollTo(0,0)}
   else if(b.dataset.edit){asal=page;const r=db.records[b.dataset.edit];page='catat';mode=r.type;if(r.type==='harian')formDate=r.date;else editing=r.id;render();scrollTo(0,0)}
   else if(b.dataset.del){if(confirm('Hapus catatan ini?')){put({...db.records[b.dataset.del],deleted:true});render()}}
+  else if((b.id==='prev'||b.id==='next')&&page==='home'){const n=geser(hariLihat,b.id==='next'?-1:1);if(n<=today()){hariLihat=n;month=n.slice(0,7);render()}}
   else if(b.id==='prev'||b.id==='next'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+(b.id==='next'?1:-1),1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
   else if(b.id==='saveDay'){
     const id='H-'+formDate,old=db.records[id],keep=old&&!old.deleted,s=db.set;
@@ -407,7 +417,7 @@ document.addEventListener('click',e=>{
     r.purchase=jumlah(isi);const dana=$('#dana').value;r.items=JSON.stringify(dana?[...isi,{n:'',q:0,h:0,dana:num(dana),sisa:num($('#sisa').value)}]:isi);
     if(!r.sales&&!r.purchase&&!dana)return toast('Isi penjualan atau belanja dulu');
     if(bagi(r).tabung<0)return toast('Sisihan kurang dari jatah persen');
-    month=formDate.slice(0,7);page='home';put(r);render();toast('Tersimpan');
+    month=formDate.slice(0,7);if(formDate<=today())hariLihat=formDate;page='home';put(r);render();toast('Tersimpan');
   }
   else if(b.id==='addItem'){$('#daftar').insertAdjacentHTML('beforeend',itemRow({n:'',q:1,h:0}));$('#daftar').lastElementChild.querySelector('.b_n').focus();preview()}
   else if(b.classList.contains('b_x')){b.closest('.brg').remove();if(!$('.brg'))$('#daftar').innerHTML=itemRow({n:'',q:1,h:0});preview()}
