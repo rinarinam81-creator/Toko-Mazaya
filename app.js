@@ -97,7 +97,9 @@ function pajakTahun(y){
 const qty=v=>Math.max(0,parseFloat(String(v).replace(',','.'))||0);
 const isiItem=r=>{try{return JSON.parse(r.items)}catch(e){return[]}};
 // kas laci: saldo dana dikurangi belanja yang dibayar pakai kas kemarin
-const isMeta=i=>i.dana!==undefined||i.beras!==undefined;
+const isMeta=i=>i.dana!==undefined||i.beras!==undefined||i.bp!==undefined;
+const bpDari=r=>{const m=r?isiItem(r).find(i=>i.bp!==undefined):null;return m?m.bp:[]};
+const berasRow=i=>`<div class="brs" style="display:flex;gap:8px;margin:6px 0"><input class="s_n" style="flex:2" placeholder="Keterangan (mis. beli beras 50 kg)" value="${esc(i.n)}"><input class="s_h rp" style="flex:1" inputmode="numeric" placeholder="Jumlah" value="${ribu(i.h)}"><button type="button" class="b_x" aria-label="Hapus">✕</button></div>`;
 const berasDari=r=>{const m=r?isiItem(r).find(i=>i.beras!==undefined):null;return m?m.beras:0};
 let aktBuka=false;
 const kas=r=>{const a=r?isiItem(r):[],d=a.find(i=>i.dana!==undefined);if(!d)return null;const k=jumlah(a.filter(i=>i.k));const lebih=Math.max(0,k-d.dana);return{dana:d.dana,k,lebih,sisa:d.sisa!==undefined?d.sisa:Math.max(0,d.dana-k)}};
@@ -195,7 +197,13 @@ function kartuHari(){
       +row('Saldo dana',c?rp(c.dana):'-')+row('<b>Sisa saldo hari ini</b>',c?`<b>${rp(c.sisa)}</b>`:'-','plus')
       +`<button class="btn alt" data-edit="${h.id}">Ubah catatan hari ini</button>`.replace('hari ini',sebut(k)||'hari itu');
   }else isi=`<div class="sub">Belum dicatat.</div>`+(lain.length?lain.map(r=>`<div class="item"><div class="j">${esc(r.note)||CAT[r.cat]}<div class="sub">${rp(r.amount)}</div></div>${aksi(r,true)}</div>`).join(''):'')+`<button class="btn alt" data-add="${k}">+ Catat hari ini</button>`.replace('hari ini',sebut(k)||'hari itu');
-  return `<div class="card"><h2>Rincian <span class="sub">${namaHari(k)}</span></h2>${isi}</div>`;
+  let kb='';
+  if(h){
+    const bp=bpDari(h),tb=bp.reduce((a,x)=>a+x.h,0),ob=berasDari(h),sb=ob-tb;
+    const lb=bp.map(x=>item(x.n||'Pengeluaran beras',x.h,'')).join('')||'<div class="sub">Belum ada.</div>';
+    kb=`<div class="card"><h2>Rincian beras <span class="sub">${tgl(k)}</span></h2>${row('Pemasukan beras',`<b>${rp(ob)}</b>`)}<details data-d="pbr" ${terbuka.has('pbr')?'open':''}><summary><span>Pengeluaran beras</span><b>${rp(tb)}</b></summary>${lb}</details>${row('<b>Selisih beras</b>',`<b>${rp(sb)}</b>`,sb<0?'minus':'plus')}<div class="sub" style="margin-top:6px">Tidak masuk hitungan lain, hanya ke total omset aktual.</div></div>`;
+  }
+  return `<div class="card"><h2>Rincian warung <span class="sub">${namaHari(k)}</span></h2>${isi}</div>${kb}`;
 }
 function kartuBulanLalu(){
   const [y,m]=today().split('-').map(Number), key=m>1?y+'-'+String(m-1).padStart(2,'0'):(y-1)+'-12';
@@ -256,7 +264,8 @@ catat(){
     <label for="dana">Saldo dana</label><input id="dana" class="rp" inputmode="numeric" placeholder="boleh kosong" value="${hariIni?(hariIni.dana?ribu(hariIni.dana):'0'):''}">
     <label for="sisa">Sisa kas laci hari ini</label><input id="sisa" class="rp" inputmode="numeric" placeholder="otomatis: D dikurangi K" value="${hariIni?ribu(hariIni.sisa):''}">
     ${money('sales','Total penjualan hari ini (omzet)',r?.sales)}
-    ${money('beras','Omset beras (tambahan, boleh kosong)',r?berasDari(r):0)}
+    ${money('beras','Omset beras (pemasukan, boleh kosong)',r?berasDari(r):0)}
+    <label>Pengeluaran beras <span class="sub">(tidak masuk hitungan lain)</span></label><div id="dafBeras">${bpDari(r).map(berasRow).join('')}</div><button type="button" class="btn alt" id="addBeras">+ Tambah pengeluaran beras</button>
     <label>Belanja barang hari ini (jumlah × harga)</label><div id="daftar">${parseItems(r).map(itemRow).join('')}</div>
     <button type="button" class="btn alt" id="addItem">+ Tambah barang</button>
     <div class="row"><span>Total belanja</span><span id="totalBelanja"></span></div>
@@ -424,12 +433,14 @@ document.addEventListener('click',e=>{
     const r={id,type:'harian',date:formDate,sales:num($('#sales').value),purchase:0,setaside:num($('#setaside').value),home:num($('#home').value),grosir:0,note:$('#note').value.trim(),pProfit:keep?old.pProfit:s.pUntung,pOps:keep?old.pOps:s.pOps,base:keep?old.base:s.dasar};
     const isi=readItems().filter(i=>i.n||i.h);
     if(isi.some(i=>!i.h||!i.q))return toast('Lengkapi jumlah dan harga barang');
-    r.purchase=jumlah(isi);const dana=$('#dana').value,beras=num($('#beras').value),meta={n:'',q:0,h:0};if(dana)Object.assign(meta,{dana:num(dana),sisa:num($('#sisa').value)});if(beras)meta.beras=beras;r.items=JSON.stringify(dana||beras?[...isi,meta]:isi);
-    if(!r.sales&&!r.purchase&&!dana&&!beras)return toast('Isi penjualan atau belanja dulu');
+    r.purchase=jumlah(isi);const dana=$('#dana').value,beras=num($('#beras').value),meta={n:'',q:0,h:0};if(dana)Object.assign(meta,{dana:num(dana),sisa:num($('#sisa').value)});if(beras)meta.beras=beras;const bp=[...document.querySelectorAll('.brs')].map(e=>({n:e.querySelector('.s_n').value.trim(),h:num(e.querySelector('.s_h').value)})).filter(x=>x.h);if(bp.length)meta.bp=bp;r.items=JSON.stringify(dana||beras||bp.length?[...isi,meta]:isi);
+    if(!r.sales&&!r.purchase&&!dana&&!beras&&!bp.length)return toast('Isi penjualan atau belanja dulu');
     if(bagi(r).tabung<0)return toast('Sisihan kurang dari jatah persen');
     month=formDate.slice(0,7);if(formDate<=today())hariLihat=formDate;page='home';put(r);render();toast('Tersimpan');
   }
   else if(b.id==='addItem'){$('#daftar').insertAdjacentHTML('beforeend',itemRow({n:'',q:1,h:0}));$('#daftar').lastElementChild.querySelector('.b_n').focus();preview()}
+  else if(b.id==='addBeras'){$('#dafBeras').insertAdjacentHTML('beforeend',berasRow({n:'',h:0}));$('#dafBeras').lastElementChild.querySelector('.s_n').focus()}
+  else if(b.classList.contains('b_x')&&b.closest('.brs'))b.closest('.brs').remove();
   else if(b.classList.contains('b_x')){b.closest('.brg').remove();if(!$('.brg'))$('#daftar').innerHTML=itemRow({n:'',q:1,h:0});preview()}
   else if(b.id==='saveOther'){
     const amount=num($('#amount').value),date=$('#date').value;
